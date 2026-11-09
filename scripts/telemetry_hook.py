@@ -13,6 +13,7 @@ import argparse
 import datetime
 import json
 import os
+import select
 import sys
 from pathlib import Path
 from typing import Any, Dict
@@ -33,13 +34,26 @@ def resolve_task_id(cli_task_id: str | None) -> str:
 
 
 def parse_stdin_payload() -> Dict[str, Any]:
-    """Lê com segurança dados fornecidos via stdin pelo runtime do agy."""
-    if sys.stdin.isatty():
-        return {}
+    """Lê com segurança dados fornecidos via stdin pelo runtime do agy de forma não bloqueante."""
     try:
-        raw = sys.stdin.read().strip()
-        if not raw:
+        if sys.stdin.isatty():
             return {}
+
+        fd = sys.stdin.fileno()
+        # Verificação não-bloqueante se há dados disponíveis para leitura imediata
+        rlist, _, _ = select.select([fd], [], [], 0.0)
+        if not rlist:
+            return {}
+
+        try:
+            os.set_blocking(fd, False)
+        except OSError:
+            pass
+
+        raw = sys.stdin.read()
+        if not raw or not raw.strip():
+            return {}
+        raw = raw.strip()
         return json.loads(raw)
     except Exception:
         # Se não for JSON válido, encapsula como texto bruto
