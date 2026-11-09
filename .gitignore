@@ -1,0 +1,133 @@
+# ==============================================================================
+# Agentic OS — Repository Ignore Rules
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Dual-Path Symlink Alias (prevent recursive git tracking)
+# ------------------------------------------------------------------------------
+/agentic-os
+
+# ------------------------------------------------------------------------------
+# 2. Ephemeral Graph Data & 3D Viewer Runtime Dumps
+# ------------------------------------------------------------------------------
+graph_data.json
+graph_fallback.js
+vault/graph_data.json
+vault/graph_fallback.js
+web/viewer/graph_data.json
+web/viewer/graph_fallback.js
+
+# ------------------------------------------------------------------------------
+# 3. Vault Machine Runtime & Sandbox (04-Machine)
+# ------------------------------------------------------------------------------
+# Ignore all runs, scratch files, and audio recordings, but preserve .gitkeep
+vault/04-Machine/runs/*
+!vault/04-Machine/runs/.gitkeep
+
+vault/04-Machine/scratch/*
+!vault/04-Machine/scratch/.gitkeep
+
+vault/04-Machine/audio/*
+!vault/04-Machine/audio/.gitkeep
+
+# ------------------------------------------------------------------------------
+# 4. Secrets, Credentials, and Cryptographic Keys
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# Private cryptographic keys (HITL Approval Broker private key MUST NEVER be committed)
+keys/*.pem
+keys/*.key
+keys/*_private*
+*.pem
+*.key
+*.id_rsa
+*.id_ed25519
+
+# Public keys and gitkeep are tracked
+!keys/approval_broker.pub
+!keys/.gitkeep
+
+# ------------------------------------------------------------------------------
+# 5. Operating System Artifacts & Junk
+# ------------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+*~
+*.swp
+*.swo
+
+# ------------------------------------------------------------------------------
+# 6. Python Bytecode, Virtual Environments, and Tool Caches
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.hypothesis/
+
+# ------------------------------------------------------------------------------
+# 7. Node / Web / Frontend Caches & Dependencies
+# ------------------------------------------------------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.parcel-cache/
+dist/
+build/
+.eslintcache
+
+# ------------------------------------------------------------------------------
+# 8. Flutter / Dart / Mobile Caches
+# ------------------------------------------------------------------------------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# ------------------------------------------------------------------------------
+# 9. Obsidian Application Caches & Workspaces
+# ------------------------------------------------------------------------------
+.obsidian/workspace*
+.obsidian/cache*
+.obsidian/indexeddb*
+.obsidian/backups*
+
+# ------------------------------------------------------------------------------
+# 10. Agent Framework Internal Working Metadata
+# ------------------------------------------------------------------------------
+# Keep .agents/hooks.json and .agents/mcp_config.json tracked, ignore internal deliberation logs
+.agents/teamwork/
+
+# ------------------------------------------------------------------------------
+# 11. Host User Environment Dotfiles (Monorepo root in $HOME)
+# ------------------------------------------------------------------------------
+/.bashrc
+/.bash_logout
+/.profile
+/.gemini
+
