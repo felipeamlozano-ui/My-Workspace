@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agentic OS — Graphify 3D Viewer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app-container">
+    <!-- Barra Superior / HUD -->
+    <header id="hud-header">
+      <div class="hud-brand">
+        <span class="hud-logo">🪐</span>
+        <h1>Agentic OS <span>Graphify 3D</span></h1>
+      </div>
+      <div class="hud-search">
+        <input type="text" id="node-search" placeholder="Buscar nós, contratos, projetos..." autocomplete="off">
+      </div>
+      <div class="hud-stats" id="hud-stats">
+        <span>Nós: <strong id="stat-nodes">0</strong></span>
+        <span>Conexões: <strong id="stat-links">0</strong></span>
+        <button id="btn-refresh" title="Recarregar Grafo">🔄</button>
+      </div>
+    </header>
+
+    <!-- Canvas Interativo -->
+    <main id="canvas-container">
+      <canvas id="graph-canvas"></canvas>
+    </main>
+
+    <!-- Barra Lateral de Inspeção de Nós -->
+    <aside id="inspector-panel" class="hidden">
+      <div class="inspector-header">
+        <h2 id="inspect-title">Detalhes do Nó</h2>
+        <button id="btn-close-inspect">✕</button>
+      </div>
+      <div class="inspector-body">
+        <div class="inspect-field">
+          <label>Identificador:</label>
+          <code id="inspect-id">-</code>
+        </div>
+        <div class="inspect-field">
+          <label>Tipo / Categoria:</label>
+          <span id="inspect-type" class="badge">-</span>
+        </div>
+        <div class="inspect-field">
+          <label>Caminho no Vault:</label>
+          <code id="inspect-path">-</code>
+        </div>
+        <div class="inspect-field">
+          <label>Conexões Diretas:</label>
+          <ul id="inspect-links"></ul>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Legenda de Categorias -->
+    <footer id="legend-bar">
+      <div class="legend-item"><span class="dot" style="background:#f59e0b;"></span> Constituição</div>
+      <div class="legend-item"><span class="dot" style="background:#10b981;"></span> Projetos</div>
+      <div class="legend-item"><span class="dot" style="background:#8b5cf6;"></span> Contratos</div>
+      <div class="legend-item"><span class="dot" style="background:#ef4444;"></span> Findings</div>
+      <div class="legend-item"><span class="dot" style="background:#3b82f6;"></span> Metadados</div>
+    </footer>
+  </div>
+
+  <script src="viewer.js"></script>
+</body>
+</html>

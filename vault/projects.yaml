@@ -1,0 +1,73 @@
+# ==============================================================================
+# AGENTIC OS — CADASTRO CANÔNICO DE PROJETOS
+# ==============================================================================
+schema_version: 1
+
+projects:
+  - id: "agrosense"
+    name: "AgroSense"
+    path: "repos/agrosense"
+    primary_language: "python"
+    stack:
+      - "python"
+      - "django"
+      - "postgresql"
+      - "iot-mqtt"
+    agent_profile: "agrosense_specialist"
+    test_command: "pytest"
+    budget_tokens_monthly: 1500000
+    description: "Laboratório piloto e monitoramento agropecuário com sensores de campo."
+
+  - id: "tupilingo"
+    name: "TupiLingo"
+    path: "repos/tupilingo"
+    primary_language: "dart"
+    stack:
+      - "flutter"
+      - "dart"
+      - "fastapi"
+      - "postgresql"
+    agent_profile: "tupilingo_specialist"
+    test_command: "flutter test && pytest"
+    budget_tokens_monthly: 1000000
+    description: "Plataforma de ensino e preservação de línguas indígenas com app mobile e API."
+
+  - id: "ruinrunner"
+    name: "RuinRunner"
+    path: "repos/ruinrunner"
+    primary_language: "rust"
+    stack:
+      - "rust"
+      - "python"
+      - "pyo3-ffi"
+    agent_profile: "ruinrunner_specialist"
+    test_command: "cargo test && pytest"
+    budget_tokens_monthly: 800000
+    description: "Motor de jogo e simulação tática conectando Rust FFI a scripts em Python."
+
+  - id: "coffeinsight"
+    name: "CoffeInsight"
+    path: "repos/coffeinsight"
+    primary_language: "python"
+    stack:
+      - "python"
+      - "fastapi"
+      - "esp32"
+      - "mqtt"
+    agent_profile: "coffeinsight_specialist"
+    test_command: "pytest"
+    budget_tokens_monthly: 800000
+    description: "Telemetria de torra e secagem de cafés especiais com microcontroladores ESP32."
+
+  - id: "psoo"
+    name: "PSOO"
+    path: "repos/psoo"
+    primary_language: "java"
+    stack:
+      - "java"
+      - "python"
+      - "junit"
+    agent_profile: "psoo_specialist"
+    test_command: "mvn test"
+    budget_tokens_monthly: 500000
+    description: "Projeto acadêmico de Programação de Sistemas Orientada a Objetos."

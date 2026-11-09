@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "command": "python3",
+        "args": ["scripts/telemetry_hook.py", "--event", "pre_tool"]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "command": "python3",
+        "args": ["scripts/telemetry_hook.py", "--event", "post_tool"]
+      }
+    ],
+    "Stop": [
+      {
+        "command": "python3",
+        "args": ["scripts/telemetry_hook.py", "--event", "session_stop"]
+      }
+    ]
+  }
+}
