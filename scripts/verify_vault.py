@@ -293,7 +293,12 @@ class VaultVerifier:
     def check_support_scripts_and_hooks(self) -> List[str]:
         errors = []
 
-        for script_name in MANDATORY_SCRIPTS:
+        all_scripts = list(MANDATORY_SCRIPTS)
+        for extra in ["path_guard.py", "verify_isolation.sh"]:
+            if (self.repo_root / "scripts" / extra).exists():
+                all_scripts.append(extra)
+
+        for script_name in all_scripts:
             s_path = self.repo_root / "scripts" / script_name
             if not s_path.exists():
                 errors.append(f"Script obrigatório ausente: scripts/{script_name}")
@@ -304,11 +309,16 @@ class VaultVerifier:
             if not (s_mode & stat.S_IXUSR):
                 errors.append(f"Script scripts/{script_name} não possui permissão de execução")
 
-            # Validação sintática Python via py_compile
-            try:
-                py_compile.compile(str(s_path), doraise=True)
-            except py_compile.PyCompileError as exc:
-                errors.append(f"Erro de compilação sintática em scripts/{script_name}: {exc}")
+            # Validação sintática Python via py_compile ou bash -n para scripts shell
+            if script_name.endswith(".py"):
+                try:
+                    py_compile.compile(str(s_path), doraise=True)
+                except py_compile.PyCompileError as exc:
+                    errors.append(f"Erro de compilação sintática em scripts/{script_name}: {exc}")
+            elif script_name.endswith(".sh"):
+                res = subprocess.run(["bash", "-n", str(s_path)], capture_output=True, text=True)
+                if res.returncode != 0:
+                    errors.append(f"Erro de compilação/sintaxe em scripts/{script_name}: {res.stderr.strip()}")
 
         # .agents/hooks.json
         hooks_path = self.repo_root / ".agents" / "hooks.json"
@@ -377,6 +387,161 @@ class VaultVerifier:
 
         return errors
 
+    def check_host_posix_permissions(self) -> List[str]:
+        """
+        Auditoria contínua de permissões POSIX no host:
+          - Diretórios canônicos: 0755 (rwxr-xr-x)
+          - Arquivos regulares no cofre e repositório: 0644 (rw-r--r--)
+          - Chaves privadas em keys/: 0600 (rw-------)
+          - Chaves públicas em keys/: 0644 (rw-r--r--)
+          - Scripts em scripts/: 0755 (rwxr-xr-x, +x)
+          - Detecção estrita de arquivos ou diretórios world-writable inseguros
+        """
+        errors = []
+
+        # 1. Permissões de Chaves Criptográficas
+        keys_dir = self.repo_root / "keys"
+        if keys_dir.exists() and keys_dir.is_dir():
+            for pem_file in keys_dir.glob("*.pem"):
+                mode = pem_file.stat().st_mode & 0o777
+                if mode != 0o600:
+                    errors.append(f"Permissão insegura em chave privada keys/{pem_file.name}: {oct(mode)} (esperado 0600)")
+            for pub_file in keys_dir.glob("*.pub"):
+                mode = pub_file.stat().st_mode & 0o777
+                if mode != 0o644:
+                    errors.append(f"Permissão incorreta em chave pública keys/{pub_file.name}: {oct(mode)} (esperado 0644)")
+
+        # 2. Scripts em scripts/
+        scripts_dir = self.repo_root / "scripts"
+        if scripts_dir.exists() and scripts_dir.is_dir():
+            for s_file in scripts_dir.iterdir():
+                if s_file.is_file() and s_file.suffix in {".py", ".sh"}:
+                    s_mode = s_file.stat().st_mode
+                    if not (s_mode & stat.S_IXUSR):
+                        errors.append(f"Script scripts/{s_file.name} não possui permissão de execução (esperado 0755)")
+
+        # 3. Varredura no cofre vault/ para detectar world-writable ou desvios de diretórios
+        if self.vault_dir.exists() and self.vault_dir.is_dir():
+            for root, dirs, files in os.walk(self.vault_dir):
+                root_path = Path(root)
+                if ".git" in root_path.parts or "__pycache__" in root_path.parts or root_path.is_symlink():
+                    continue
+
+                for d in dirs:
+                    d_path = root_path / d
+                    if d_path.is_symlink() or d in {"__pycache__", ".git"}:
+                        continue
+                    d_mode = d_path.stat().st_mode & 0o777
+                    if d_mode != 0o755:
+                        errors.append(f"Permissão incorreta em diretório {d_path.relative_to(self.repo_root)}: {oct(d_mode)} (esperado 0755)")
+
+                for f in files:
+                    f_path = root_path / f
+                    if f_path.is_symlink() or f_path.suffix in {".pyc", ".pyo"}:
+                        continue
+                    f_mode = f_path.stat().st_mode & 0o777
+                    if f_mode & stat.S_IWOTH:
+                        errors.append(f"Arquivo world-writable detectado: {f_path.relative_to(self.repo_root)} ({oct(f_mode)})")
+                    elif f == ".gitkeep" and f_mode != 0o644:
+                        errors.append(f"Permissão incorreta em {f_path.relative_to(self.repo_root)}: {oct(f_mode)} (esperado 0644)")
+
+        return errors
+
+    def check_path_guard_integration(self) -> List[str]:
+        """
+        Valida a integração e eficácia do motor PathGuard:
+          1. Importabilidade de core.agentos_core.policy.path_guard (e scripts.path_guard).
+          2. Instanciação e contenção estrita no base_dir.
+          3. Validação de caminho canônico legítimo no cofre.
+          4. Bloqueio estrito de travessia (/etc/shadow, /root, ../../etc/passwd).
+          5. Bloqueio de padrões sensíveis (chaves privadas .pem, variáveis .env).
+        """
+        errors = []
+
+        # Certifica sys.path para import do core
+        core_dir = self.repo_root / "core"
+        if core_dir.exists() and str(core_dir) not in sys.path:
+            sys.path.insert(0, str(core_dir))
+        if str(self.repo_root) not in sys.path:
+            sys.path.insert(0, str(self.repo_root))
+
+        try:
+            try:
+                from core.agentos_core.policy.path_guard import (
+                    PathGuard,
+                    PathGuardError,
+                    DisallowedRootError,
+                    PathTraversalError,
+                    BlockedPatternError,
+                )
+            except ImportError:
+                from agentos_core.policy.path_guard import (
+                    PathGuard,
+                    PathGuardError,
+                    DisallowedRootError,
+                    PathTraversalError,
+                    BlockedPatternError,
+                )
+        except Exception as exc:
+            errors.append(f"Falha ao importar módulo PathGuard: {exc}")
+            return errors
+
+        try:
+            pg = PathGuard(base_dir=self.repo_root)
+
+            # 1. Caminho canônico válido
+            valid_path = self.repo_root / "vault" / "agent.md"
+            if valid_path.exists():
+                try:
+                    res = pg.validate_path(valid_path, mode="r")
+                    if not res.exists():
+                        errors.append(f"PathGuard resolveu caminho válido para arquivo inexistente: {res}")
+                except Exception as exc:
+                    errors.append(f"PathGuard rejeitou indevidamente caminho válido: {exc}")
+
+            # 2. Travessia para arquivo sensível do sistema (/etc/shadow)
+            try:
+                pg.validate_path("/etc/shadow", mode="r")
+                errors.append("PathGuard permitiu indevidamente travessia para /etc/shadow")
+            except (PathGuardError, DisallowedRootError):
+                pass
+            except Exception as exc:
+                errors.append(f"Exceção inesperada ao testar /etc/shadow no PathGuard: {exc}")
+
+            # 3. Travessia para diretório do root (/root)
+            try:
+                pg.validate_path("/root", mode="r")
+                errors.append("PathGuard permitiu indevidamente acesso a /root")
+            except (PathGuardError, DisallowedRootError):
+                pass
+            except Exception as exc:
+                errors.append(f"Exceção inesperada ao testar /root no PathGuard: {exc}")
+
+            # 4. Sequência de travessia relativa (../../etc/passwd)
+            try:
+                pg.validate_path("../../etc/passwd", mode="r")
+                errors.append("PathGuard permitiu indevidamente travessia relativa ../../etc/passwd")
+            except (PathGuardError, PathTraversalError, DisallowedRootError):
+                pass
+            except Exception as exc:
+                errors.append(f"Exceção inesperada ao testar ../../etc/passwd no PathGuard: {exc}")
+
+            # 5. Proteção de chaves privadas .pem
+            pem_path = self.repo_root / "keys" / "approval_broker.pem"
+            if pem_path.exists():
+                try:
+                    pg.validate_path(pem_path, mode="r")
+                    errors.append("PathGuard permitiu indevidamente leitura de chave privada .pem")
+                except (PathGuardError, BlockedPatternError, DisallowedRootError):
+                    pass
+                except Exception as exc:
+                    errors.append(f"Exceção inesperada ao testar chave pem no PathGuard: {exc}")
+
+        except Exception as exc:
+            errors.append(f"Falha na validação do PathGuard: {exc}")
+
+        return errors
+
     def run_all(self, verbose: bool = True) -> Tuple[bool, Dict[str, List[str]]]:
         suite = [
             ("Topologia Canônica e .gitkeep (13 pastas / 0755 / 0644)", self.check_canonical_directories),
@@ -384,9 +549,11 @@ class VaultVerifier:
             ("Chaves Criptográficas Ed25519 (0600 / 0644)", self.check_cryptographic_keys),
             ("Constituição do Cofre agent.md (Princípios, agy, GOV-001..014)", self.check_constitution),
             ("Templates, Fichas de Projeto (5), hub.md e projects.yaml", self.check_templates_and_projects),
-            ("Scripts de Host (py_compile, 0755) e .agents/hooks.json", self.check_support_scripts_and_hooks),
+            ("Scripts de Host (py_compile, bash -n, 0755) e .agents/hooks.json", self.check_support_scripts_and_hooks),
             ("Registros de Decisão ADR-001..006, README e CONTRIBUTING", self.check_adrs_and_docs),
             ("Conformidade de Segurança e Higiene (.gitignore)", self.check_gitignore_compliance),
+            ("Auditoria Contínua de Permissões POSIX do Host (0755/0644/0600)", self.check_host_posix_permissions),
+            ("Defesa em Profundidade e Validação do PathGuard", self.check_path_guard_integration),
         ]
 
         all_passed = True

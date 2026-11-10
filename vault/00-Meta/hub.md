@@ -7,6 +7,7 @@
 
 ## 1. Governança e Regras
 - [[agent|Constituição do Cofre (agent.md)]] — Leis fundamentais e regras `GOV-001` a `GOV-014`.
+- [[threat_matrix|Matriz de Ameaças e Controles (threat_matrix.md)]] — Matriz canônica STRIDE, OWASP Top 10 e controles defensivos.
 
 ## 2. Projetos Registrados
 - [[01-Projects/agrosense|AgroSense]] — Laboratório piloto (Python/Django/IoT).
