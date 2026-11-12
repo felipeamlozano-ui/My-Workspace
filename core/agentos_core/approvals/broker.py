@@ -508,10 +508,15 @@ class ApprovalBroker:
         repository: Optional[ApprovalRepository] = None,
         public_key: Optional[Union[str, bytes, Path, Ed25519PublicKey]] = None,
         private_key: Optional[Union[str, bytes, Path, Ed25519PrivateKey]] = None,
+        vault_dir: Optional[Union[str, Path]] = None,
+        public_key_path: Optional[Union[str, Path]] = None,
+        private_key_path: Optional[Union[str, Path]] = None,
+        **kwargs: Any,
     ) -> None:
         self.repo = repository or ApprovalRepository()
-        self._public_key_source = public_key
-        self._private_key_source = private_key
+        self.vault_dir = Path(vault_dir) if vault_dir else None
+        self._public_key_source = public_key or public_key_path
+        self._private_key_source = private_key or private_key_path
         self._public_key: Optional[Ed25519PublicKey] = None
         self._private_key: Optional[Ed25519PrivateKey] = None
         self._lock = threading.Lock()

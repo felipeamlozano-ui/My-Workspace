@@ -108,6 +108,33 @@ services:
       retries: 3
       start_period: 10s
 
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: waha
+    restart: unless-stopped
+    environment:
+      - WHATSAPP_DEFAULT_ENGINE=NOWEB
+      - WAHA_WEBHOOK_URL=http://core-api:8000/api/channels/whatsapp/webhook
+      - WAHA_DASHBOARD_ENABLED=true
+      - WAHA_DASHBOARD_USERNAME=admin
+      - WAHA_DASHBOARD_PASSWORD=admin
+      - HTTP_PROXY=http://egress-proxy:3128
+      - HTTPS_PROXY=http://egress-proxy:3128
+      - NO_PROXY=agentic-db,localhost,127.0.0.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - waha_data:/app/.sessions
+    networks:
+      - agentic-net
+      - egress-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/server/version || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
 networks:
   agentic-net:
     driver: bridge
@@ -118,3 +145,4 @@ networks:
 volumes:
   agentic_db_data:
   n8n_data:
+  waha_data:

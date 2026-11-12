@@ -1,0 +1,729 @@
+/* ==========================================================================
+   AGENTIC OS — VIBECRAFT VIRTUAL OFFICE: TOP-DOWN PIXEL-ART STYLESHEET
+   16-Bit Retro RPG & Gather.town Aesthetic
+   ========================================================================== */
+
+:root {
+  --bg-deep: #070913;
+  --bg-surface: #0f172a;
+  --bg-card: #141e33;
+  --border-pixel: #334155;
+  --border-light: #94a3b8;
+  --border-gold: #f59e0b;
+  --text-primary: #f8fafc;
+  --text-muted: #94a3b8;
+  --accent-blue: #3b82f6;
+  --accent-cyan: #06b6d4;
+  --accent-green: #10b981;
+  --accent-yellow: #f59e0b;
+  --accent-purple: #a855f7;
+  --accent-magenta: #ec4899;
+  --state-repouso: #10b981;
+  --state-alerta: #f59e0b;
+  --state-execucao: #3b82f6;
+  --state-espera: #a855f7;
+  --rpg-blue-1: #1e3a8a;
+  --rpg-blue-2: #172554;
+  --rpg-blue-3: #030712;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  image-rendering: -moz-crisp-edges;
+}
+
+body {
+  background-color: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: 'Courier New', 'Lucida Console', Monaco, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  user-select: none;
+}
+
+/* ==========================================================================
+   TOP 16-BIT HUD HEADER
+   ========================================================================== */
+
+.hud-header {
+  background: #090d1a;
+  border-bottom: 4px solid #1e293b;
+  box-shadow: 0 4px 0 #020617;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  z-index: 100;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pixel-brand-icon {
+  width: 32px;
+  height: 32px;
+  background: #1e293b;
+  border: 3px solid #38bdf8;
+  box-shadow: 0 0 0 2px #020617, inset 0 0 8px #0284c7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pixel-chip {
+  width: 14px;
+  height: 14px;
+  background: #38bdf8;
+  box-shadow: 0 0 6px #38bdf8;
+  animation: pulse-chip 2s infinite ease-in-out;
+}
+
+@keyframes pulse-chip {
+  0%, 100% { opacity: 0.8; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); box-shadow: 0 0 12px #38bdf8; }
+}
+
+.brand-text h1 {
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: #f8fafc;
+  font-weight: bold;
+}
+
+.tag-pixel {
+  display: inline-block;
+  background: #4338ca;
+  color: #a5f3fc;
+  font-size: 10px;
+  padding: 2px 6px;
+  border: 1px solid #6366f1;
+  margin-left: 6px;
+  vertical-align: middle;
+  letter-spacing: 0.5px;
+}
+
+.subtitle {
+  font-size: 10px;
+  color: #64748b;
+  letter-spacing: 0.5px;
+  margin-top: 2px;
+}
+
+/* Badges */
+.hud-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  background: #0f172a;
+  border: 2px solid #334155;
+  box-shadow: inset 0 -2px 0 #020617, 0 2px 0 #000;
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.badge-title {
+  color: #94a3b8;
+}
+
+.badge-val {
+  color: #f8fafc;
+}
+
+.dot-pixel {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+}
+
+.dot-pixel.green {
+  background: #10b981;
+  box-shadow: 0 0 6px #10b981;
+}
+
+.dot-pixel.cyan {
+  background: #06b6d4;
+  box-shadow: 0 0 6px #06b6d4;
+}
+
+.dot-pixel.purple {
+  background: #a855f7;
+  box-shadow: 0 0 6px #a855f7;
+}
+
+.dot-pixel.yellow {
+  background: #f59e0b;
+  box-shadow: 0 0 6px #f59e0b;
+}
+
+/* Header Buttons */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pixel-btn {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 8px 14px;
+  cursor: pointer;
+  border: 3px solid #cbd5e1;
+  background: #1e293b;
+  color: #f8fafc;
+  box-shadow: inset 0 -3px 0 #0f172a, 0 3px 0 #000;
+  transition: transform 0.05s ease, filter 0.1s ease;
+  letter-spacing: 0.5px;
+}
+
+.pixel-btn:hover {
+  filter: brightness(1.15);
+}
+
+.pixel-btn:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 -1px 0 #0f172a, 0 1px 0 #000;
+}
+
+.btn-anomaly {
+  background: #b45309;
+  border-color: #fcd34d;
+  color: #fffbeb;
+  box-shadow: inset 0 -3px 0 #78350f, 0 3px 0 #000;
+}
+
+.btn-anomaly.glow-yellow {
+  animation: pulse-glow-yellow 2s infinite;
+}
+
+@keyframes pulse-glow-yellow {
+  0%, 100% { box-shadow: inset 0 -3px 0 #78350f, 0 3px 0 #000, 0 0 8px rgba(245, 158, 11, 0.4); }
+  50% { box-shadow: inset 0 -3px 0 #78350f, 0 3px 0 #000, 0 0 18px rgba(245, 158, 11, 0.9); }
+}
+
+.btn-audio {
+  background: #1e1b4b;
+  border-color: #818cf8;
+  color: #c7d2fe;
+}
+
+/* ==========================================================================
+   VIEWPORT LAYOUT & SCREEN FRAME
+   ========================================================================== */
+
+.viewport-layout {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px 24px 18px;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+  gap: 16px;
+}
+
+.office-screen-frame {
+  background: #0b0f19;
+  border: 4px solid #334155;
+  box-shadow: 0 0 0 4px #020617, 0 12px 32px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Room Subbar */
+.screen-subbar {
+  background: #0f172a;
+  border-bottom: 3px solid #1e293b;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.rooms-indicator {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.room-tag {
+  font-weight: bold;
+  padding: 3px 8px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.room-tag.left-room {
+  color: #67e8f9;
+  border-color: #0891b2;
+}
+
+.room-tag.right-room {
+  color: #f472b6;
+  border-color: #db2777;
+}
+
+.door-tag {
+  color: #cbd5e1;
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Screen Legend */
+.screen-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.legend-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.state-dot {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+}
+
+.state-dot.repouso { background: var(--state-repouso); box-shadow: 0 0 4px var(--state-repouso); }
+.state-dot.alerta { background: var(--state-alerta); box-shadow: 0 0 4px var(--state-alerta); }
+.state-dot.execucao { background: var(--state-execucao); box-shadow: 0 0 4px var(--state-execucao); }
+.state-dot.espera { background: var(--state-espera); box-shadow: 0 0 4px var(--state-espera); }
+
+/* Canvas Container */
+.canvas-container {
+  position: relative;
+  width: 100%;
+  background: #05070e;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px;
+  overflow: hidden;
+}
+
+#office-canvas {
+  width: 100%;
+  max-width: 960px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  display: block;
+  cursor: crosshair;
+  border: 2px solid #1e293b;
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.9);
+}
+
+/* Pixel Tooltip */
+.pixel-tooltip {
+  position: absolute;
+  pointer-events: none;
+  display: none;
+  background: #030712;
+  border: 2px solid #e2e8f0;
+  box-shadow: 0 4px 0 #000;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: #fff;
+  z-index: 50;
+  white-space: nowrap;
+}
+
+/* Screen Statusbar */
+.screen-statusbar {
+  background: #090d1a;
+  border-top: 3px solid #1e293b;
+  padding: 7px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.status-tip strong {
+  color: #f1f5f9;
+}
+
+.status-clock {
+  color: #38bdf8;
+  font-weight: bold;
+}
+
+/* ==========================================================================
+   RETRO 16-BIT RPG DIALOGUE MODAL
+   ========================================================================== */
+
+.rpg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.rpg-dialogue-window {
+  width: 100%;
+  max-width: 680px;
+  background: linear-gradient(180deg, var(--rpg-blue-1) 0%, var(--rpg-blue-2) 40%, var(--rpg-blue-3) 100%);
+  border: 4px solid #ffffff;
+  box-shadow: 0 0 0 4px #020617, inset 0 0 0 2px #3b82f6, 0 16px 48px rgba(0, 0, 0, 0.9);
+  display: flex;
+  flex-direction: column;
+  animation: pop-dialogue 0.15s ease-out;
+}
+
+@keyframes pop-dialogue {
+  0% { transform: scale(0.92); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* RPG Titlebar */
+.rpg-titlebar {
+  background: #0a1128;
+  border-bottom: 3px solid #3b82f6;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rpg-title {
+  font-weight: bold;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #fcd34d;
+}
+
+.rpg-close-btn {
+  background: #991b1b;
+  border: 2px solid #f87171;
+  color: #fff;
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 11px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 #000;
+}
+
+.rpg-close-btn:hover {
+  background: #b91c1c;
+}
+
+/* RPG Body */
+.rpg-body {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  flex-wrap: wrap;
+}
+
+/* Left Column: Portrait & Badge */
+.rpg-portrait-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 90px;
+}
+
+.portrait-frame {
+  width: 80px;
+  height: 80px;
+  background: #000;
+  border: 4px solid #f59e0b;
+  box-shadow: 0 0 0 2px #000, inset 0 0 8px rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#portrait-canvas {
+  width: 72px;
+  height: 72px;
+  display: block;
+}
+
+.status-pill {
+  font-size: 9px;
+  font-weight: bold;
+  padding: 3px 6px;
+  border: 2px solid #fff;
+  text-align: center;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.status-pill.repouso { background: #065f46; border-color: #34d399; color: #a7f3d0; }
+.status-pill.alerta { background: #854d0e; border-color: #facc15; color: #fef08a; }
+.status-pill.execucao { background: #1e40af; border-color: #60a5fa; color: #bfdbfe; }
+.status-pill.espera { background: #6b21a8; border-color: #c084fc; color: #f3e8ff; animation: pulse-espera 1s infinite alternate; }
+
+@keyframes pulse-espera {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.06); box-shadow: 0 0 8px #c084fc; }
+}
+
+/* Right Column: Info & Actions */
+.rpg-info-col {
+  flex: 1;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agent-meta h2 {
+  font-size: 15px;
+  color: #fff;
+  letter-spacing: 0.5px;
+}
+
+.agent-role {
+  font-size: 11px;
+  color: #38bdf8;
+  margin-top: 2px;
+}
+
+/* Speech Bubble */
+.rpg-speech-bubble {
+  background: rgba(3, 7, 18, 0.85);
+  border: 3px solid #cbd5e1;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.9), 0 3px 0 #000;
+  padding: 12px 14px;
+  min-height: 64px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #f8fafc;
+}
+
+/* Task Details Panel */
+.rpg-task-panel {
+  background: #090f20;
+  border: 2px solid #1e3a8a;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.task-info-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.info-label {
+  color: #94a3b8;
+  font-weight: bold;
+}
+
+.info-val {
+  color: #f8fafc;
+}
+
+.info-code {
+  background: #020617;
+  border: 1px solid #334155;
+  padding: 2px 6px;
+  color: #a5f3fc;
+  font-size: 10px;
+  word-break: break-all;
+}
+
+/* Approval Box */
+.approval-action-box {
+  margin-top: 6px;
+  background: #2e1065;
+  border: 2px solid #a855f7;
+  padding: 10px;
+  text-align: center;
+}
+
+.btn-approve-hitl {
+  background: #7e22ce;
+  border-color: #d8b4fe;
+  color: #faf5ff;
+  font-size: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  box-shadow: inset 0 -3px 0 #581c87, 0 3px 0 #000;
+}
+
+.btn-approve-hitl.glow-purple {
+  animation: pulse-glow-purple 1.5s infinite;
+}
+
+@keyframes pulse-glow-purple {
+  0%, 100% { box-shadow: inset 0 -3px 0 #581c87, 0 3px 0 #000, 0 0 10px rgba(168, 85, 247, 0.5); }
+  50% { box-shadow: inset 0 -3px 0 #581c87, 0 3px 0 #000, 0 0 22px rgba(168, 85, 247, 0.95); }
+}
+
+.approval-note {
+  font-size: 9px;
+  color: #d8b4fe;
+  margin-top: 6px;
+}
+
+/* RPG Buttons Row */
+.rpg-action-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-rpg {
+  background: #1e3a8a;
+  border-color: #60a5fa;
+  color: #eff6ff;
+  font-size: 10px;
+  padding: 6px 10px;
+  box-shadow: inset 0 -2px 0 #172554, 0 2px 0 #000;
+}
+
+.btn-subtle {
+  background: #1e293b;
+  border-color: #64748b;
+  color: #cbd5e1;
+}
+
+/* ==========================================================================
+   BOTTOM TELEMETRY & CONSOLE LOG DRAWER
+   ========================================================================== */
+
+.console-drawer {
+  background: #090d19;
+  border: 4px solid #1e293b;
+  box-shadow: 0 0 0 4px #020617, 0 8px 24px rgba(0, 0, 0, 0.8);
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-header {
+  background: #0f172a;
+  border-bottom: 2px solid #1e293b;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer-title {
+  font-size: 11px;
+  font-weight: bold;
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-tiny {
+  padding: 3px 8px;
+  font-size: 9px;
+  background: #1e293b;
+  border-color: #475569;
+}
+
+.console-body {
+  height: 120px;
+  background: #020617;
+  padding: 10px 14px;
+  overflow-y: auto;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.log-line {
+  color: #94a3b8;
+  word-break: break-all;
+}
+
+.log-line.info { color: #60a5fa; }
+.log-line.success { color: #34d399; }
+.log-line.warn { color: #facc15; }
+.log-line.error { color: #f87171; }
+.log-line.hitl { color: #c084fc; font-weight: bold; }
+
+/* Scrollbars */
+.console-body::-webkit-scrollbar {
+  width: 8px;
+}
+.console-body::-webkit-scrollbar-track {
+  background: #090d1a;
+}
+.console-body::-webkit-scrollbar-thumb {
+  background: #334155;
+  border: 1px solid #1e293b;
+}
+
+/* ==========================================================================
+   RESPONSIVE ADJUSTMENTS
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  .hud-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .hud-badges {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .rpg-body {
+    flex-direction: column;
+    align-items: center;
+  }
+  .rpg-portrait-col {
+    width: 100%;
+  }
+}

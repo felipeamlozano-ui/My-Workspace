@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agentic OS — Vibecraft Virtual Office (Top-Down Pixel Art)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Top 16-bit Retro Arcade HUD Header -->
+  <header class="hud-header">
+    <div class="brand">
+      <div class="pixel-brand-icon">
+        <span class="pixel-chip"></span>
+      </div>
+      <div class="brand-text">
+        <h1>AGENTIC OS <span class="tag-pixel">VIBECRAFT OFFICE</span></h1>
+        <p class="subtitle">TOP-DOWN PIXEL-ART VIRTUAL OFFICE &amp; AUTONOMOUS HITL CONSOLE</p>
+      </div>
+    </div>
+
+    <!-- Retro System Status Indicators -->
+    <div class="hud-badges">
+      <div class="badge" id="badge-supabase" title="Banco de Dados Central Supabase">
+        <span class="dot-pixel green"></span>
+        <span class="badge-title">DB:</span>
+        <span class="badge-val" id="val-supabase">CONECTADO</span>
+      </div>
+      <div class="badge" id="badge-waha" title="WhatsApp HTTP API Gateway (Porta 3000)">
+        <span class="dot-pixel green"></span>
+        <span class="badge-title">WAHA:</span>
+        <span class="badge-val" id="val-waha">ONLINE</span>
+      </div>
+      <div class="badge" id="badge-findings" title="Achados de Auditoria Persistidos no Vault">
+        <span class="dot-pixel cyan"></span>
+        <span class="badge-title">VAULT:</span>
+        <span class="badge-val" id="val-findings">0 ACHADOS</span>
+      </div>
+      <div class="badge" id="badge-workers" title="Ponte de Execução e Worktrees Isolados">
+        <span class="dot-pixel purple"></span>
+        <span class="badge-title">BRIDGE:</span>
+        <span class="badge-val" id="val-workers">ATIVO</span>
+      </div>
+    </div>
+
+    <!-- Quick Action Bar -->
+    <div class="header-actions">
+      <button class="pixel-btn btn-anomaly glow-yellow" id="btn-trigger-anomaly" title="Dispara anomalia de umidade simulada no AgroSense">
+        ⚡ SIMULAR ANOMALIA AGROSENSE
+      </button>
+      <button class="pixel-btn btn-audio" id="btn-toggle-sound" title="Alternar Efeitos Sonoros 8-Bit">
+        🔊 SOM: ON
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Viewport Layout -->
+  <main class="viewport-layout">
+    <div class="office-screen-frame">
+      <!-- Room Navigation & Legend Header -->
+      <div class="screen-subbar">
+        <div class="rooms-indicator">
+          <span class="room-tag left-room"><i class="room-icon">🖥️</i> SALA DE TRABALHO &amp; WORKSTATIONS</span>
+          <span class="door-tag"><i class="door-icon">🚪</i> ENTRADA QUADRICULADA</span>
+          <span class="room-tag right-room"><i class="room-icon">☕</i> LOUNGE &amp; ÁREA DE CAFÉ</span>
+        </div>
+        <div class="screen-legend">
+          <span class="legend-chip"><i class="state-dot repouso"></i> Repouso</span>
+          <span class="legend-chip"><i class="state-dot alerta"></i> Alerta</span>
+          <span class="legend-chip"><i class="state-dot execucao"></i> Execução</span>
+          <span class="legend-chip"><i class="state-dot espera"></i> Espera (HITL)</span>
+        </div>
+      </div>
+
+      <!-- Top-Down 2D Pixel Canvas Viewport -->
+      <div class="canvas-container" id="canvas-wrapper">
+        <canvas id="office-canvas" width="960" height="540"></canvas>
+        <div id="canvas-tooltip" class="pixel-tooltip"></div>
+      </div>
+
+      <!-- Bottom Hint Bar -->
+      <div class="screen-statusbar">
+        <span class="status-tip">
+          🕹️ <strong>DICA DE COMANDO:</strong> Clique em qualquer <strong>Agente</strong> ou <strong>Mesa CRT</strong> para abrir o diálogo de inspeção, ver tarefas e autorizar com Ed25519.
+        </span>
+        <span class="status-clock" id="status-clock">00:00:00 UTC</span>
+      </div>
+    </div>
+
+    <!-- Retro 16-Bit RPG Dialogue Modal -->
+    <div class="rpg-modal-backdrop" id="dialogue-modal" style="display: none;">
+      <div class="rpg-dialogue-window">
+        <!-- Dialogue Window Titlebar -->
+        <div class="rpg-titlebar">
+          <span class="rpg-window-icon">📜</span>
+          <span class="rpg-title" id="modal-agent-title">AGENTE: COORDINATOR</span>
+          <button class="rpg-close-btn" id="modal-close-btn" title="Fechar Diálogo (ESC)">✖</button>
+        </div>
+
+        <!-- Dialogue Content Body -->
+        <div class="rpg-body">
+          <!-- Left Column: Pixel Portrait & Status Badge -->
+          <div class="rpg-portrait-col">
+            <div class="portrait-frame">
+              <canvas id="portrait-canvas" width="72" height="72"></canvas>
+            </div>
+            <div class="agent-badge-box" id="modal-agent-badge">
+              <span class="status-pill repouso" id="modal-status-pill">🟢 REPOUSO</span>
+            </div>
+          </div>
+
+          <!-- Right Column: Speech & Task Controls -->
+          <div class="rpg-info-col">
+            <div class="agent-meta">
+              <h2 id="modal-agent-name">Coordinator Agent</h2>
+              <p class="agent-role" id="modal-agent-role">Orquestração Cognitiva &amp; Roteamento Global</p>
+            </div>
+
+            <!-- RPG Dialogue Box with animated text -->
+            <div class="rpg-speech-bubble">
+              <p id="modal-speech-text">Saudações, operador! O sistema está operando em conformidade com as diretrizes do Agentic OS.</p>
+            </div>
+
+            <!-- Active Task Details & HITL Approval Block -->
+            <div class="rpg-task-panel" id="modal-task-panel">
+              <div class="task-info-row">
+                <span class="info-label">Tarefa Ativa:</span>
+                <span class="info-val" id="modal-task-id">Nenhuma</span>
+              </div>
+              <div class="task-info-row" id="modal-plan-hash-row" style="display: none;">
+                <span class="info-label">Plan Hash (RFC 8785):</span>
+                <code class="info-code" id="modal-plan-hash">--</code>
+              </div>
+              <div class="task-info-row" id="modal-challenge-row" style="display: none;">
+                <span class="info-label">Challenge Token:</span>
+                <code class="info-code" id="modal-challenge-token">--</code>
+              </div>
+
+              <!-- One-Click Ed25519 Approval Action -->
+              <div class="approval-action-box" id="modal-approval-box" style="display: none;">
+                <button class="pixel-btn btn-approve-hitl glow-purple" id="modal-btn-approve">
+                  🔐 ASSINAR E APROVAR PLANO (Ed25519)
+                </button>
+                <p class="approval-note">Aprovação criptográfica instantânea. Desbloqueia worktree isolado no AgyRunner.</p>
+              </div>
+            </div>
+
+            <!-- RPG Action Buttons -->
+            <div class="rpg-action-buttons">
+              <button class="pixel-btn btn-rpg" id="modal-btn-talk">💬 CONVERSAR</button>
+              <button class="pixel-btn btn-rpg" id="modal-btn-trigger">⚡ DISPARAR TESTE</button>
+              <button class="pixel-btn btn-rpg" id="modal-btn-logs">📜 VER LOGS</button>
+              <button class="pixel-btn btn-rpg btn-subtle" id="modal-btn-dismiss">VOLTAR (ESC)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Telemetry & Console Log Drawer -->
+    <section class="console-drawer">
+      <div class="drawer-header">
+        <div class="drawer-title">
+          <span class="icon">📟</span>
+          <span>CONSOLE DE TELEMETRIA EM TEMPO REAL &amp; AUDITORIA</span>
+        </div>
+        <div class="drawer-tools">
+          <button class="pixel-btn btn-tiny" id="btn-clear-logs">LIMPAR LOGS</button>
+        </div>
+      </div>
+      <div class="console-body" id="console-stream">
+        <div class="log-line info">[00:00:00] [SYSTEM] Inicializando Vibecraft Virtual Office v0.6.0 (Top-Down Pixel Art)...</div>
+        <div class="log-line success">[00:00:00] [BRIDGE] Conexão com /api/office/state estabelecida via loopback blindado.</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="office.js"></script>
+</body>
+</html>
