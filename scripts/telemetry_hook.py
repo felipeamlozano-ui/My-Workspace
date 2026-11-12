@@ -35,9 +35,17 @@ def resolve_task_id(cli_task_id: str | None) -> str:
 
 def parse_stdin_payload() -> Dict[str, Any]:
     """Lê com segurança dados fornecidos via stdin pelo runtime do agy de forma não bloqueante."""
+    raw = ""
     try:
         if sys.stdin.isatty():
             return {}
+
+        if sys.platform == "win32":
+            # On Windows, select() only works on sockets, not file descriptors.
+            raw = sys.stdin.read()
+            if not raw or not raw.strip():
+                return {}
+            return json.loads(raw.strip())
 
         fd = sys.stdin.fileno()
         # Verificação não-bloqueante se há dados disponíveis para leitura imediata
