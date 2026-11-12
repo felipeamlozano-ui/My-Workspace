@@ -154,6 +154,31 @@ def test_engineering_line_count_ignores_excluded_dirs_and_docs(tmp_path: Path) -
     assert "Total de linhas: 5" in out
 
 
+def test_no_false_positive_match_on_unrelated_folder(tmp_path: Path) -> None:
+    fake_home = tmp_path / "home"
+    unrelated = fake_home / "Desktop" / "Programação Competitiva"
+    unrelated.mkdir(parents=True)
+    (unrelated / "main.cpp").write_text("int main() { return 0; }\n", encoding="utf-8")
+
+    repo_root = tmp_path / "agentic-os"
+    repo_root.mkdir()
+    vault_dir = tmp_path / "vault"
+    vault_dir.mkdir()
+
+    with patch("pathlib.Path.home", return_value=fake_home):
+        out = execute_autonomous_task(
+            prompt="Faça uma auditoria no projeto ruinrunner e ache vulnerabilidades que podem ser buladas por programa",
+            department="engenharia_projetos",
+            agent_id="agent_eng_01",
+            project_id="ruinrunner",
+            repo_root=repo_root,
+            vault_dir=vault_dir,
+        )
+
+    assert "Programação Competitiva" not in out
+    assert "não encontrado localmente" in out.lower()
+
+
 def test_engineering_security_audit_reports_concrete_file_and_line(tmp_path: Path) -> None:
     fake_home = tmp_path / "home"
     proj = fake_home / "Documents" / "RuinRunner"

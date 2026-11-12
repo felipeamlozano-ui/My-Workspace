@@ -337,9 +337,10 @@ def _build_search_url(prompt: str) -> str:
 def _extract_project_candidates(prompt: str, project_id: str) -> List[str]:
     """Extract normalized candidate project names ordered by specificity."""
     candidates: List[str] = []
+    generic_projects = {"engenharia", "workspace", "geral", "default", "navegacao", "browser", "dispositivos", "comunicacao"}
     if project_id:
         norm_proj = _normalize_name(project_id)
-        if norm_proj and norm_proj not in {"engenharia", "workspace", "geral", "default", "navegacao", "browser"}:
+        if norm_proj and norm_proj not in generic_projects:
             candidates.append(norm_proj)
 
     # Extract quoted names first
@@ -348,7 +349,12 @@ def _extract_project_candidates(prompt: str, project_id: str) -> List[str]:
         if nq and nq not in STOP_TOKENS and nq not in candidates:
             candidates.append(nq)
 
-    # Extract identifier tokens
+    # If a specific canonical project was already identified by the router, do NOT pollute
+    # candidates with random prompt verbs/nouns (which could match unrelated folders).
+    if candidates:
+        return candidates
+
+    # Extract identifier tokens only when no canonical project_id matched
     for tok in re.findall(r"[a-zA-Z0-9_-]{3,}", prompt):
         nt = _normalize_name(tok)
         if nt and tok.lower() not in STOP_TOKENS and nt not in STOP_TOKENS and nt not in candidates:
@@ -400,8 +406,10 @@ def _find_local_project(candidates: Sequence[str], roots: Sequence[Path]) -> Opt
                 if _normalize_name(entry.name) in candidates:
                     return entry
 
-    # Partial/substring match on direct subdirectories as fallback (min 4 chars)
-    long_candidates = [c for c in candidates if len(c) >= 4]
+    # High-similarity fuzzy match (difflib >= 0.86) on direct subdirectories, never arbitrary substrings
+    import difflib
+
+    long_candidates = [c for c in candidates if len(c) >= 5]
     if long_candidates:
         for root in roots:
             try:
@@ -411,8 +419,62 @@ def _find_local_project(candidates: Sequence[str], roots: Sequence[Path]) -> Opt
             for entry in entries:
                 if entry.is_dir() and not entry.name.startswith("."):
                     norm = _normalize_name(entry.name)
-                    if any(c in norm or norm in c for c in long_candidates):
+                    if any(difflib.SequenceMatcher(None, c, norm).ratio() >= 0.86 for c in long_candidates):
                         return entry
+    return None
+
+
+def _find_agy_cli() -> Optional[str]:
+    """Locate installed Antigravity CLI (agy.EXE) unless disabled for unit tests."""
+    if os.environ.get("AGENTIC_DISABLE_AGY_CLI") == "1" or "PYTEST_CURRENT_TEST" in os.environ:
+        return None
+    which = shutil.which("agy")
+    if which:
+        return which
+    win_default = Path.home() / "AppData" / "Local" / "agy" / "bin" / "agy.EXE"
+    if win_default.is_file():
+        return str(win_default)
+    return None
+
+
+def _invoke_agy_agent(
+    prompt: str,
+    target_dir: Optional[Path],
+    department: str,
+    agent_id: str,
+) -> Optional[str]:
+    """Invoke the real Antigravity CLI agent in non-interactive print mode."""
+    agy_bin = _find_agy_cli()
+    if not agy_bin:
+        return None
+    cmd = [
+        agy_bin,
+        "-p",
+        f"[Agente: {agent_id} | Departamento: {department}] Responda em português de forma direta e objetiva:\n\n{prompt}",
+        "--output-format",
+        "text",
+        "--print-timeout",
+        "90s",
+        "--disable-slash-commands",
+    ]
+    if target_dir and target_dir.exists():
+        cmd.extend(["--add-dir", str(target_dir)])
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(target_dir) if target_dir and target_dir.exists() else None,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=95,
+            check=False,
+        )
+        out = (proc.stdout or "").strip()
+        if proc.returncode == 0 and out:
+            return out
+    except Exception:
+        pass
     return None
 
 
@@ -756,5 +818,19 @@ def execute_autonomous_task(
     if is_browser:
         return _execute_browser_task(prompt_clean, vault_dir)
     if is_engineering:
-        return _execute_engineering_task(prompt_clean, project_id, repo_root)
+        eng_res = _execute_engineering_task(prompt_clean, project_id, repo_root)
+        # If static check ran on a real local repo and agy CLI is available, enrich with real AI agent audit
+        if "não encontrado localmente" not in eng_res.lower():
+            agy_out = _invoke_agy_agent(
+                f"{prompt_clean}\n\nResumo estático prévio:\n{eng_res[:1200]}",
+                _find_local_project(_extract_project_candidates(prompt_clean, project_id), _candidate_search_roots(repo_root)),
+                dept,
+                agent_id,
+            )
+            if agy_out:
+                return agy_out
+        return eng_res
+    agy_out = _invoke_agy_agent(prompt_clean, repo_root if repo_root.exists() else None, dept, agent_id)
+    if agy_out:
+        return agy_out
     return _execute_general_task(prompt_clean, dept, agent_id, project_id, repo_root, vault_dir)
