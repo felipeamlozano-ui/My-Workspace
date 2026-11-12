@@ -201,6 +201,68 @@ class TestVibecraftState(unittest.TestCase):
             state_on = self.server_state.get_consolidated_state()
             self.assertEqual(state_on["hud"]["waha"], "online")
 
+    def test_waha_webhook_owner_only_and_hitl_flow(self):
+        """External messages notify only owner; owner commands queue HITL and approve via short code."""
+        sent_messages: list[tuple[str, str]] = []
+        self.server_state.owner_whatsapp_jid = "553588242754@c.us"
+        self.server_state.waha_adapter.send_message = (
+            lambda chat_id, text, session_name=None: sent_messages.append((chat_id, text)) or True
+        )
+
+        # 1. API echo must be ignored
+        echo_res = self.server_state.handle_waha_webhook({
+            "event": "message.any",
+            "payload": {"id": "msg_echo_1", "from": "553588242754@c.us", "fromMe": True, "source": "api", "body": "bot"},
+        })
+        self.assertFalse(echo_res["handled"])
+        self.assertEqual(len(sent_messages), 0)
+
+        # 2. External contact message -> NEVER replies to sender; notifies ONLY owner
+        ext_res = self.server_state.handle_waha_webhook({
+            "event": "message",
+            "payload": {"id": "msg_ext_1", "from": "5511999999999@c.us", "fromMe": False, "body": "Oi, precisa confirmar a Fect!"},
+        })
+        self.assertTrue(ext_res["handled"])
+        self.assertEqual(ext_res["mode"], "external_alert_to_owner_only")
+        self.assertEqual(len(sent_messages), 1)
+        self.assertEqual(sent_messages[0][0], "553588242754@c.us")
+        self.assertIn("5511999999999@c.us", sent_messages[0][1])
+
+        # 3. Owner sends command -> creates AWAITING_APPROVAL task and asks owner to confirm
+        cmd_res = self.server_state.handle_waha_webhook({
+            "event": "message.any",
+            "payload": {
+                "id": "msg_owner_1",
+                "from": "553588242754@c.us",
+                "to": "553588242754@c.us",
+                "fromMe": True,
+                "source": "app",
+                "body": "Preparar envio de confirmação da Fect",
+            },
+        })
+        self.assertTrue(cmd_res["handled"])
+        self.assertEqual(cmd_res["mode"], "owner_command_queued_hitl")
+        short_code = cmd_res["short_code"]
+        self.assertEqual(sent_messages[-1][0], "553588242754@c.us")
+        self.assertIn(short_code, sent_messages[-1][1])
+
+        # 4. Owner replies APPROVE <short_code> -> approves task and confirms to owner
+        appr_res = self.server_state.handle_waha_webhook({
+            "event": "message.any",
+            "payload": {
+                "id": "msg_owner_2",
+                "from": "553588242754@c.us",
+                "to": "553588242754@c.us",
+                "fromMe": True,
+                "source": "app",
+                "body": f"APPROVE {short_code}",
+            },
+        })
+        self.assertTrue(appr_res["handled"])
+        self.assertEqual(appr_res["mode"], "approval_processed")
+        self.assertEqual(appr_res["decision"], "approved")
+        self.assertEqual(sent_messages[-1][0], "553588242754@c.us")
+
 
 class TestVibecraftHttpServer(unittest.TestCase):
     """Test HTTP endpoints and security headers via loopback test server."""

@@ -49,6 +49,7 @@ from agentos_core.approvals.broker import (
 )
 from agentos_core.approvals.plan_hash import compute_plan_hash
 from agentos_core.bridge.execution_bridge import ExecutionBridge
+from agentos_core.channels.waha import WahaChannelAdapter
 from agentos_core.orchestrator.state_machine import (
     TaskOrchestrator,
     TaskRecord,
@@ -218,6 +219,15 @@ class VibecraftServerState:
         )
         self.station_states: dict[str, str] = {s: "repouso" for s in CANONICAL_STATION_IDS}
         self.command_history: list[dict[str, Any]] = []
+        self.owner_whatsapp_jid: str = os.environ.get(
+            "AGENTIC_OWNER_WHATSAPP_JID", "553588242754@c.us"
+        ).strip()
+        self.waha_adapter = WahaChannelAdapter(
+            base_url=os.environ.get("WAHA_BASE_URL", "http://127.0.0.1:3000"),
+            session_name=os.environ.get("WAHA_SESSION_NAME", "default"),
+            api_key=os.environ.get("WAHA_API_KEY"),
+        )
+        self._seen_waha_msg_ids: set[str] = set()
         self._lock = threading.RLock()
 
     def get_findings_count(self) -> int:
@@ -316,6 +326,178 @@ class VibecraftServerState:
         except Exception as exc:
             err = json.dumps({"error": str(exc)}).encode("utf-8")
             return 503, "application/json; charset=utf-8", err
+
+    @staticmethod
+    def _same_whatsapp_jid(jid_a: str, jid_b: str) -> bool:
+        """Compare WhatsApp JIDs by normalized phone/user prefix before '@'."""
+        a = (jid_a or "").split("@")[0].strip()
+        b = (jid_b or "").split("@")[0].strip()
+        return bool(a and b and a == b)
+
+    def notify_owner_whatsapp(self, text: str) -> bool:
+        """Send WhatsApp message strictly to the configured owner JID (never third parties)."""
+        if not self.owner_whatsapp_jid or not text.strip():
+            return False
+        try:
+            return self.waha_adapter.send_message(self.owner_whatsapp_jid, text)
+        except Exception as exc:
+            logger.warning("Owner WhatsApp notification failed: %s", exc)
+            return False
+
+    def handle_waha_webhook(self, raw_payload: dict[str, Any]) -> dict[str, Any]:
+        """Process WAHA webhook with strict owner-only outbound policy and HITL guardrails."""
+        if not isinstance(raw_payload, dict):
+            return {"handled": False, "reason": "invalid_payload"}
+
+        event_name = str(raw_payload.get("event", "message"))
+        if event_name not in ("message", "message.any"):
+            return {"handled": False, "reason": f"ignored_event:{event_name}"}
+
+        payload = raw_payload.get("payload")
+        if not isinstance(payload, dict):
+            payload = raw_payload
+
+        # Prevent echo loops from messages sent by our own WAHA API adapter
+        if payload.get("source") == "api":
+            return {"handled": False, "reason": "api_echo_ignored"}
+
+        msg_id = str(payload.get("id") or payload.get("messageId") or "").strip()
+        with self._lock:
+            if msg_id and msg_id in self._seen_waha_msg_ids:
+                return {"handled": False, "reason": "duplicate_message"}
+            if msg_id:
+                self._seen_waha_msg_ids.add(msg_id)
+                if len(self._seen_waha_msg_ids) > 1000:
+                    self._seen_waha_msg_ids.clear()
+
+        from_id = str(payload.get("from") or payload.get("participant") or payload.get("chatId") or "").strip()
+        to_id = str(payload.get("to") or payload.get("chatId") or "").strip()
+        from_me = payload.get("fromMe") is True
+        body_text = str(payload.get("body") or payload.get("text") or "").strip()
+
+        if not body_text:
+            return {"handled": False, "reason": "empty_body"}
+
+        is_owner_self_chat = from_me and self._same_whatsapp_jid(to_id or from_id, self.owner_whatsapp_jid)
+        is_owner_inbound = (not from_me) and self._same_whatsapp_jid(from_id, self.owner_whatsapp_jid)
+
+        # Case 1: External contact message -> NEVER reply to sender; notify owner only
+        if not is_owner_self_chat and not is_owner_inbound:
+            if from_me:
+                return {"handled": False, "reason": "outbound_to_other_ignored"}
+
+            normalized = self.waha_adapter.normalize(raw_payload)
+            sender_label = normalized.source_identity if normalized else from_id
+            preview = mask_secrets(body_text[:280])
+            emit_telemetry_event(
+                "whatsapp_external_alert",
+                task_id="waha_monitor",
+                payload={"sender": sender_label, "preview": preview},
+                vault_dir=self.vault_dir,
+            )
+            alert_msg = (
+                f"📩 *Aviso de Mensagem Recebida*\n"
+                f"De: `{sender_label}`\n"
+                f"Mensagem: {preview}\n\n"
+                f"_(Nenhuma resposta foi enviada ao remetente. Se quiser que os agentes ajam, responda aqui.)_"
+            )
+            notified = self.notify_owner_whatsapp(alert_msg)
+            return {
+                "handled": True,
+                "mode": "external_alert_to_owner_only",
+                "sender": sender_label,
+                "notified_owner": notified,
+            }
+
+        # Case 2: Owner message -> parse HITL short codes or dispatch new HITL-gated task
+        owner_raw = dict(raw_payload)
+        owner_payload = dict(payload)
+        owner_payload["fromMe"] = False
+        owner_payload["from"] = self.owner_whatsapp_jid
+        owner_raw["payload"] = owner_payload
+
+        normalized = self.waha_adapter.normalize(owner_raw)
+        command = normalized.command if normalized else None
+
+        if command in ("APPROVE", "REJECT") and normalized and normalized.command_args:
+            code = normalized.command_args[0].strip()
+            target_task: Optional[TaskRecord] = None
+            with self._lock:
+                pending = [
+                    t for t in self.orchestrator.repo.list_all()
+                    if t.status == TaskState.AWAITING_APPROVAL
+                ]
+                for t in pending:
+                    if t.id == code or t.id.endswith(code) or code in t.id:
+                        target_task = t
+                        break
+                if target_task is None and len(pending) == 1 and code in ("1", "ok", "sim", "ultimo"):
+                    target_task = pending[0]
+
+            if target_task is None:
+                self.notify_owner_whatsapp(
+                    f"⚠️ Nenhuma tarefa pendente encontrada para o código `{code}`."
+                )
+                return {"handled": True, "mode": "approval_not_found", "code": code}
+
+            decision = "approved" if command == "APPROVE" else "rejected"
+            res = self.approve_task_and_execute(task_id=target_task.id, decision=decision)
+            status_emoji = "✅" if decision == "approved" else "🛑"
+            reply = (
+                f"{status_emoji} Tarefa `{target_task.id}` **{decision.upper()}**.\n"
+                f"Estado final: `{res.get('state', 'unknown')}`"
+            )
+            self.notify_owner_whatsapp(reply)
+            return {"handled": True, "mode": "approval_processed", "task_id": target_task.id, "decision": decision}
+
+        if command == "STATUS":
+            with self._lock:
+                pending = [
+                    t for t in self.orchestrator.repo.list_all()
+                    if t.status == TaskState.AWAITING_APPROVAL
+                ]
+            if not pending:
+                self.notify_owner_whatsapp("📊 *Agentic OS*: Nenhuma aprovação pendente no momento.")
+            else:
+                lines = [f"• `{t.id[-8:]}` — {t.title}" for t in pending[:5]]
+                self.notify_owner_whatsapp(
+                    "⏳ *Aprovações Pendentes (HITL)*:\n" + "\n".join(lines) +
+                    "\n\nResponda `APPROVE <codigo>` ou `REJECT <codigo>`."
+                )
+            return {"handled": True, "mode": "status_reply", "pending_count": len(pending)}
+
+        if command == "HELP":
+            self.notify_owner_whatsapp(
+                "🤖 *Comandos Agentic OS (somente você)*:\n"
+                "• Envie qualquer tarefa em texto livre (ex.: _Preparar envio de confirmação da Fect_)\n"
+                "• `STATUS` — lista aprovações pendentes\n"
+                "• `APPROVE <codigo>` / `REJECT <codigo>` — confirma ou cancela uma ação"
+            )
+            return {"handled": True, "mode": "help_reply"}
+
+        # Free-form owner command -> always enters AWAITING_APPROVAL (never executes external send without confirmation)
+        dispatch_res = self.dispatch_command(
+            agent_id="agent_whatsapp_01",
+            department="recepcao_waha",
+            project_id="agrosense",
+            prompt=body_text,
+        )
+        task_id = dispatch_res.get("task_id", "")
+        short_code = task_id[-8:] if len(task_id) >= 8 else task_id
+        approval_msg = self.waha_adapter.format_approval_request(
+            task_id=task_id,
+            short_code=short_code,
+            summary=f"{body_text[:100]} — Aguardando sua confirmação antes de qualquer envio externo.",
+            project="agrosense",
+        )
+        notified = self.notify_owner_whatsapp(approval_msg)
+        return {
+            "handled": True,
+            "mode": "owner_command_queued_hitl",
+            "task_id": task_id,
+            "short_code": short_code,
+            "notified_owner": notified,
+        }
 
     def get_consolidated_state(self) -> dict:
         """Generate state snapshot for GET /api/office/state."""
@@ -893,6 +1075,17 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
             status_code = 200 if result.get("success") else 503
             payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
             self.send_response(status_code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_cors_headers()
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        elif path == "/api/channels/whatsapp/webhook":
+            result = self.server_state.handle_waha_webhook(body)
+            payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
             self.send_cors_headers()
