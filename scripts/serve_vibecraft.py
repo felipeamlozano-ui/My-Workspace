@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-scripts/serve_vibecraft.py — Servidor HTTP Local Blindado para o Vibecraft Visual Office & Telemetry HUD.
+scripts/serve_vibecraft.py — Servidor HTTP Local Blindado para o Vibecraft Visual Office & 3D Corporate HQ.
 
 Provê serviço estático para a interface web/office/ e disponibiliza as rotas JSON:
-- GET  /api/office/state   — Estado consolidado das estações de projeto, HUD e aprovações
+- GET  /api/office/state   — Estado consolidado das estações, prédio 3D (3 andares, 9 departamentos, 56 agentes), HUD, tarefas e histórico de comandos
 - POST /api/office/trigger — Disparo de evento de anomalia simulado (AgroSense)
 - POST /api/office/approve — Aprovação HITL criptográfica com Ed25519 (GOV-006 & P3)
+- POST /api/office/command — Despacho de comando livre para agente/departamento (dispositivos, automação de notebook, WhatsApp, repositórios)
 
 Blindado com PathGuard, restrição estrita de loopback (127.0.0.1), cabeçalhos de segurança,
 eliminação de wildcard CORS e desativação de listagem de diretórios.
@@ -14,7 +15,6 @@ eliminação de wildcard CORS e desativação de listagem de diretórios.
 from __future__ import annotations
 
 import argparse
-import datetime
 import http.server
 import json
 import logging
@@ -26,6 +26,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Optional
 from urllib.parse import unquote, urlparse
 
 # Bootstrap sys.path to locate core package
@@ -41,6 +42,7 @@ from agentos_core.approvals.broker import (
     ApprovalRecord,
     ChallengeRecord,
     PlanRecord,
+    generate_key_pair,
 )
 from agentos_core.approvals.plan_hash import compute_plan_hash
 from agentos_core.bridge.execution_bridge import ExecutionBridge
@@ -73,6 +75,92 @@ CANONICAL_STATION_IDS = [
     "flappybird",
 ]
 
+CANONICAL_DEPARTMENTS = [
+    {
+        "id": "recepcao_waha",
+        "name": "Recepção & Canais (WAHA)",
+        "floor": "terreo",
+        "floor_index": 0,
+        "floor_label": "Térreo",
+        "agent_count": 6,
+        "default_project": "tupilingo",
+    },
+    {
+        "id": "automacao_dispositivos",
+        "name": "Automação & Dispositivos",
+        "floor": "terreo",
+        "floor_index": 0,
+        "floor_label": "Térreo",
+        "agent_count": 6,
+        "default_project": "agrosense",
+    },
+    {
+        "id": "suporte_outbox",
+        "name": "Suporte & Operações (Outbox)",
+        "floor": "terreo",
+        "floor_index": 0,
+        "floor_label": "Térreo",
+        "agent_count": 6,
+        "default_project": "taskosaur",
+    },
+    {
+        "id": "engenharia_projetos",
+        "name": "Engenharia & Projetos",
+        "floor": "andar_1",
+        "floor_index": 1,
+        "floor_label": "1º andar",
+        "agent_count": 10,
+        "default_project": "agrosense",
+    },
+    {
+        "id": "arquitetura_mcp",
+        "name": "Arquitetura & Contexto MCP",
+        "floor": "andar_1",
+        "floor_index": 1,
+        "floor_label": "1º andar",
+        "agent_count": 6,
+        "default_project": "coffeinsight",
+    },
+    {
+        "id": "estudio_criativo",
+        "name": "Estúdio Criativo & Voz",
+        "floor": "andar_1",
+        "floor_index": 1,
+        "floor_label": "1º andar",
+        "agent_count": 6,
+        "default_project": "ruinrunner",
+    },
+    {
+        "id": "seguranca_pathguard",
+        "name": "Segurança & Auditoria (PathGuard)",
+        "floor": "andar_2",
+        "floor_index": 2,
+        "floor_label": "2º andar",
+        "agent_count": 6,
+        "default_project": "agrosense",
+    },
+    {
+        "id": "financas_custos",
+        "name": "Finanças & Custos (ezBookkeeping)",
+        "floor": "andar_2",
+        "floor_index": 2,
+        "floor_label": "2º andar",
+        "agent_count": 5,
+        "default_project": "coffeinsight",
+    },
+    {
+        "id": "diretoria_alfred",
+        "name": "Diretoria & Orquestração (Alfred)",
+        "floor": "andar_2",
+        "floor_index": 2,
+        "floor_label": "2º andar",
+        "agent_count": 5,
+        "default_project": "taskosaur",
+    },
+]
+
+TOTAL_HQ_AGENTS = sum(d["agent_count"] for d in CANONICAL_DEPARTMENTS)  # 56
+
 
 def map_task_to_visual_state(status: TaskState) -> str:
     """Map TaskState to one of the 4 canonical visual states (Etapa 28.1).
@@ -102,10 +190,17 @@ class VibecraftServerState:
         self.orchestrator = TaskOrchestrator()
         pub_path = self.repo_root / "keys" / "approval_broker.pub"
         priv_path = self.repo_root / "keys" / "approval_broker.pem"
-        self.broker = ApprovalBroker(
-            public_key=pub_path if pub_path.is_file() else None,
-            private_key=priv_path if priv_path.is_file() else None,
-        )
+        if priv_path.is_file() or os.getenv("APPROVAL_BROKER_PRIVATE_KEY") or os.getenv("APPROVAL_KEY_PEM"):
+            self.broker = ApprovalBroker(
+                public_key=pub_path if pub_path.is_file() else None,
+                private_key=priv_path if priv_path.is_file() else None,
+            )
+        else:
+            ephemeral_priv, ephemeral_pub = generate_key_pair()
+            self.broker = ApprovalBroker(
+                public_key=ephemeral_pub,
+                private_key=ephemeral_priv,
+            )
         self.runner = AgyRunner(repo_root=self.repo_root, vault_root=self.vault_dir)
         self.bridge = ExecutionBridge(
             orchestrator=self.orchestrator,
@@ -115,6 +210,7 @@ class VibecraftServerState:
             vault_root=self.vault_dir,
         )
         self.station_states: dict[str, str] = {s: "repouso" for s in CANONICAL_STATION_IDS}
+        self.command_history: list[dict[str, Any]] = []
         self._lock = threading.RLock()
 
     def get_findings_count(self) -> int:
@@ -138,8 +234,24 @@ class VibecraftServerState:
             st_map = {s: "repouso" for s in CANONICAL_STATION_IDS}
             st_counts = {s: 0 for s in CANONICAL_STATION_IDS}
 
+            # Department state tracking
+            dept_states = {d["id"]: "repouso" for d in CANONICAL_DEPARTMENTS}
+            dept_active_counts = {d["id"]: 0 for d in CANONICAL_DEPARTMENTS}
+            dept_waiting_counts = {d["id"]: 0 for d in CANONICAL_DEPARTMENTS}
+
+            working_tasks_count = 0
+            waiting_approval_count = 0
+            alert_tasks_count = 0
+
             for t in all_tasks:
                 vis_state = map_task_to_visual_state(t.status)
+                if vis_state == "execucao":
+                    working_tasks_count += 1
+                elif vis_state == "espera":
+                    waiting_approval_count += 1
+                elif vis_state == "alerta":
+                    alert_tasks_count += 1
+
                 if t.project_id in st_map:
                     st_counts[t.project_id] = st_counts.get(t.project_id, 0) + 1
                     # Priority of visual states: espera > execucao > alerta > repouso
@@ -147,15 +259,45 @@ class VibecraftServerState:
                     if vis_state == "espera" or (vis_state == "execucao" and cur != "espera") or (vis_state == "alerta" and cur == "repouso"):
                         st_map[t.project_id] = vis_state
 
+                # Map task to department
+                dept_id = t.metadata.get("department")
+                if not dept_id or dept_id not in dept_states:
+                    # Fallback mapping based on project_id
+                    if t.project_id == "tupilingo":
+                        dept_id = "recepcao_waha"
+                    elif t.project_id == "taskosaur":
+                        dept_id = "diretoria_alfred"
+                    elif t.project_id == "coffeinsight":
+                        dept_id = "arquitetura_mcp"
+                    elif t.project_id == "ruinrunner":
+                        dept_id = "estudio_criativo"
+                    else:
+                        dept_id = "engenharia_projetos"
+
+                if dept_id in dept_states:
+                    if t.status not in (TaskState.COMPLETED, TaskState.NEW):
+                        dept_active_counts[dept_id] += 1
+                    if vis_state == "espera":
+                        dept_waiting_counts[dept_id] += 1
+                    cur_d = dept_states[dept_id]
+                    if vis_state == "espera" or (vis_state == "execucao" and cur_d != "espera") or (vis_state == "alerta" and cur_d == "repouso"):
+                        dept_states[dept_id] = vis_state
+
                 task_dict = t.to_dict()
                 task_dict["visual_state"] = vis_state
+                task_dict["agent_id"] = t.metadata.get("agent_id", "runner")
+                task_dict["department"] = dept_id
+                task_dict["prompt"] = t.metadata.get("prompt", t.title)
                 active_tasks.append(task_dict)
 
                 if t.status == TaskState.AWAITING_APPROVAL:
                     pending_approvals.append({
                         "task_id": t.id,
                         "project_id": t.project_id,
+                        "agent_id": t.metadata.get("agent_id", "runner"),
+                        "department": dept_id,
                         "title": t.title,
+                        "prompt": t.metadata.get("prompt", t.title),
                         "plan_hash": t.plan_hash,
                         "challenge_token": t.metadata.get("challenge_token", ""),
                     })
@@ -168,15 +310,89 @@ class VibecraftServerState:
                     "active_tasks": st_counts.get(s_id, 0),
                 }
 
+            departments_payload = {}
+            departments_list = []
+            for d in CANONICAL_DEPARTMENTS:
+                d_id = d["id"]
+                d_entry = {
+                    "id": d_id,
+                    "name": d["name"],
+                    "floor": d["floor"],
+                    "floor_index": d["floor_index"],
+                    "floor_label": d["floor_label"],
+                    "agent_count": d["agent_count"],
+                    "default_project": d["default_project"],
+                    "state": dept_states[d_id],
+                    "active_tasks": dept_active_counts[d_id],
+                    "waiting_approval": dept_waiting_counts[d_id],
+                }
+                departments_payload[d_id] = d_entry
+                departments_list.append(d_entry)
+
+            # Calculate 3D HQ agents summary (56 agents across 9 departments)
+            # Base active working agents plus dynamic tasks
+            working_agents = min(TOTAL_HQ_AGENTS, 18 + working_tasks_count)
+            waiting_agents = min(TOTAL_HQ_AGENTS - working_agents, waiting_approval_count)
+            alert_agents = min(TOTAL_HQ_AGENTS - working_agents - waiting_agents, alert_tasks_count)
+            idle_agents = max(0, TOTAL_HQ_AGENTS - working_agents - waiting_agents - alert_agents)
+
+            agents_summary = {
+                "total": TOTAL_HQ_AGENTS,
+                "total_agents": TOTAL_HQ_AGENTS,
+                "working": working_agents,
+                "waiting_approval": waiting_agents,
+                "alert": alert_agents,
+                "idle": idle_agents,
+            }
+
+            building_payload = {
+                "name": "AGENTIC HQ",
+                "floors": [
+                    {
+                        "id": "terreo",
+                        "index": 0,
+                        "label": "Térreo",
+                        "departments": ["recepcao_waha", "automacao_dispositivos", "suporte_outbox"],
+                        "agent_count": 18,
+                    },
+                    {
+                        "id": "andar_1",
+                        "index": 1,
+                        "label": "1º andar",
+                        "departments": ["engenharia_projetos", "arquitetura_mcp", "estudio_criativo"],
+                        "agent_count": 22,
+                    },
+                    {
+                        "id": "andar_2",
+                        "index": 2,
+                        "label": "2º andar",
+                        "departments": ["seguranca_pathguard", "financas_custos", "diretoria_alfred"],
+                        "agent_count": 16,
+                    },
+                ],
+                "total_floors": 3,
+                "total_departments": len(CANONICAL_DEPARTMENTS),
+                "total_agents": TOTAL_HQ_AGENTS,
+                "departments": departments_list,
+            }
+
             return {
                 "status": "online",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "stations": stations_payload,
+                "building": building_payload,
+                "departments": departments_payload,
+                "agents_summary": agents_summary,
+                "commands": list(self.command_history[-50:]),
+                "command_history": list(self.command_history[-50:]),
                 "hud": {
                     "supabase": "connected",
                     "waha": "online",
                     "findings_count": self.get_findings_count(),
                     "execution_bridge": "active",
+                    "total_agents": TOTAL_HQ_AGENTS,
+                    "working_agents": working_agents,
+                    "waiting_approval": waiting_agents,
                 },
                 "tasks": active_tasks,
                 "pending_approvals": pending_approvals,
@@ -198,7 +414,11 @@ class VibecraftServerState:
             task = self.orchestrator.create_task(
                 project_id=project_id,
                 title=f"Calibração de Sensor Telemetria — {project_id.capitalize()}",
-                metadata={"trigger_event": event},
+                metadata={
+                    "trigger_event": event,
+                    "department": "automacao_dispositivos" if project_id == "agrosense" else "engenharia_projetos",
+                    "agent_id": "agent_iot_01",
+                },
                 task_id=task_id,
             )
             self.orchestrator.trigger_task(task_id, event_payload=event)
@@ -252,6 +472,131 @@ class VibecraftServerState:
                 "challenge_token": challenge.challenge_token,
             }
 
+    def dispatch_command(
+        self,
+        agent_id: str = "agent_alfred_01",
+        department: str = "diretoria_alfred",
+        project_id: str = "agrosense",
+        prompt: str = "",
+    ) -> dict:
+        """Assign a custom task/command to any agent or department in the 3D Corporate HQ."""
+        with self._lock:
+            clean_prompt = (prompt or "").strip()
+            if not clean_prompt:
+                return {"success": False, "error": "Missing or empty 'prompt' in command request"}
+
+            norm_agent_id = (agent_id or "agent_alfred_01").strip()
+            norm_dept = (department or "diretoria_alfred").strip()
+            norm_project = (project_id or "agrosense").strip().lower()
+
+            # Map unknown project_id to a valid canonical project if needed, or keep custom
+            task_id = f"cmd_{norm_project}_{uuid.uuid4().hex[:8]}"
+            now_iso = datetime.now(timezone.utc).isoformat()
+
+            event = {
+                "event_type": "hq.agent.command",
+                "agent_id": norm_agent_id,
+                "department": norm_dept,
+                "project_id": norm_project,
+                "prompt": mask_secrets(clean_prompt),
+                "timestamp": now_iso,
+            }
+
+            # 1. Create and Trigger task in Orchestrator
+            title_summary = clean_prompt if len(clean_prompt) <= 72 else clean_prompt[:69] + "..."
+            task = self.orchestrator.create_task(
+                project_id=norm_project,
+                title=f"[{norm_agent_id}] {title_summary}",
+                metadata={
+                    "trigger_event": event,
+                    "agent_id": norm_agent_id,
+                    "department": norm_dept,
+                    "prompt": mask_secrets(clean_prompt),
+                },
+                task_id=task_id,
+            )
+            self.orchestrator.trigger_task(task_id, event_payload=event)
+
+            # 2. Start Planning and compute deterministic RFC 8785 Plan Hash
+            self.orchestrator.start_planning(task_id)
+
+            plan_doc = {
+                "task_id": task_id,
+                "agent_id": norm_agent_id,
+                "department": norm_dept,
+                "project": norm_project,
+                "objective": mask_secrets(clean_prompt),
+                "findings_consulted": [f"03-Findings/{norm_project}_baseline.md"],
+                "actions": [
+                    f"Roteamento para departamento {norm_dept} ({norm_agent_id})",
+                    "Isolar worktree efêmero com PathGuard",
+                    "Executar instrução e registrar telemetria",
+                ],
+                "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+            plan_hash = compute_plan_hash(plan_doc)
+
+            plan_record = PlanRecord(
+                task_id=task_id,
+                plan_hash=plan_hash,
+                raw_content=json.dumps(plan_doc, ensure_ascii=False),
+            )
+            self.broker.repo.insert_plan(plan_record)
+            challenge = self.broker.create_challenge(plan_record.id)
+
+            # 3. Submit Plan -> AWAITING_APPROVAL (espera)
+            self.orchestrator.submit_plan(
+                task_id=task_id,
+                plan_hash=plan_hash,
+                plan_id=plan_record.id,
+                raw_content=plan_record.raw_content,
+            )
+            task = self.orchestrator.repo.get(task_id)
+            task.metadata["challenge_token"] = challenge.challenge_token
+            self.orchestrator.repo.update(task)
+
+            cmd_entry = {
+                "command_id": f"c_{uuid.uuid4().hex[:8]}",
+                "task_id": task_id,
+                "agent_id": norm_agent_id,
+                "department": norm_dept,
+                "project_id": norm_project,
+                "prompt": mask_secrets(clean_prompt),
+                "state": "espera",
+                "plan_hash": plan_hash,
+                "challenge_token": challenge.challenge_token,
+                "timestamp": now_iso,
+            }
+            self.command_history.append(cmd_entry)
+
+            emit_telemetry_event(
+                "command_dispatched",
+                task_id=task_id,
+                payload={
+                    "agent_id": norm_agent_id,
+                    "department": norm_dept,
+                    "project_id": norm_project,
+                    "state": "espera",
+                },
+                vault_dir=self.vault_dir,
+            )
+
+            updated_state = self.get_consolidated_state()
+
+            return {
+                "success": True,
+                "command": cmd_entry,
+                "task_id": task_id,
+                "agent_id": norm_agent_id,
+                "department": norm_dept,
+                "project_id": norm_project,
+                "prompt": mask_secrets(clean_prompt),
+                "state": "espera",
+                "plan_hash": plan_hash,
+                "challenge_token": challenge.challenge_token,
+                "office_state": updated_state,
+            }
+
     def approve_task_and_execute(self, task_id: str, decision: str = "approved") -> dict:
         """Sign challenge with Ed25519, approve task, and execute via ExecutionBridge."""
         with self._lock:
@@ -282,6 +627,11 @@ class VibecraftServerState:
             # Transition Orchestrator to APPROVED
             self.orchestrator.approve_task(task_id, signature=signature, approved_by="Felipe")
 
+            # Update command history if matching task_id
+            for cmd in self.command_history:
+                if cmd.get("task_id") == task_id:
+                    cmd["state"] = "execucao"
+
             # Spawn background execution thread
             def _run_bg():
                 try:
@@ -293,6 +643,10 @@ class VibecraftServerState:
                             f"print('AgroSense Executed in Worktree for task {task_id}')",
                         ],
                     )
+                    with self._lock:
+                        for cmd in self.command_history:
+                            if cmd.get("task_id") == task_id:
+                                cmd["state"] = "repouso"
                 except Exception as exc:
                     logger.error("Background task execution error on %s: %s", task_id, exc)
 
@@ -372,7 +726,7 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self) -> None:
-        """Handle POST requests for /api/office/trigger and /api/office/approve."""
+        """Handle POST requests for /api/office/trigger, /api/office/approve, and /api/office/command."""
         parsed = urlparse(self.path)
         path = parsed.path
 
@@ -396,12 +750,34 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
+        elif path == "/api/office/command":
+            agent_id = body.get("agent_id", "agent_alfred_01")
+            department = body.get("department", "diretoria_alfred")
+            project_id = body.get("project_id", "agrosense")
+            prompt = body.get("prompt", "")
+            result = self.server_state.dispatch_command(
+                agent_id=agent_id,
+                department=department,
+                project_id=project_id,
+                prompt=prompt,
+            )
+            status_code = 200 if result.get("success") else 400
+            payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_cors_headers()
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
         elif path == "/api/office/approve":
             task_id = body.get("task_id")
             if not task_id:
                 self.send_error(400, "Missing task_id in request body")
                 return
-            result = self.server_state.approve_task_and_execute(task_id=task_id)
+            decision = body.get("decision", "approved")
+            result = self.server_state.approve_task_and_execute(task_id=task_id, decision=decision)
             status_code = 200 if result.get("success") else 400
             payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
             self.send_response(status_code)

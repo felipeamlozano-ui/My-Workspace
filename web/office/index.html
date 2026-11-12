@@ -3,178 +3,255 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agentic OS — Vibecraft Virtual Office (Top-Down Pixel Art)</title>
+  <title>AGENTIC HQ — 3D Corporate Building &amp; VIBECRAFT OFFICE</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Top 16-bit Retro Arcade HUD Header -->
-  <header class="hud-header">
-    <div class="brand">
-      <div class="pixel-brand-icon">
-        <span class="pixel-chip"></span>
+  <!-- Full-Screen 3D WebGL Viewport -->
+  <div id="webgl-container" class="webgl-container"></div>
+
+  <!-- 2D Projected World Labels Overlay (Room Banners & Agent Overhead Badges) -->
+  <div id="labels-overlay" class="labels-overlay"></div>
+
+  <!-- Top Center Floating Floor Cutaway Pill Selector -->
+  <nav class="floor-selector-pill" id="floor-selector" aria-label="Seletor de Andares">
+    <button class="floor-btn active" data-floor="fachada" id="btn-floor-fachada">
+      🏢 Fachada
+    </button>
+    <button class="floor-btn" data-floor="terreo" id="btn-floor-terreo">
+      Térreo
+    </button>
+    <button class="floor-btn" data-floor="andar_1" id="btn-floor-1">
+      1º andar
+    </button>
+    <button class="floor-btn" data-floor="andar_2" id="btn-floor-2">
+      2º andar
+    </button>
+  </nav>
+
+  <!-- Top Right System Telemetry & Quick Trigger HUD -->
+  <header class="top-right-hud">
+    <div class="brand-badge" title="AGENTIC OS — VIBECRAFT OFFICE 3D HQ">
+      <span class="brand-dot"></span>
+      <span class="brand-title">AGENTIC HQ</span>
+      <span class="brand-sub">VIBECRAFT OFFICE</span>
+    </div>
+
+    <div class="sys-pills">
+      <div class="sys-pill" id="hud-supabase" title="Supabase Local / PostgreSQL">
+        <span class="status-dot green"></span>
+        <span>DB: <strong id="val-supabase">ON</strong></span>
       </div>
-      <div class="brand-text">
-        <h1>AGENTIC OS <span class="tag-pixel">VIBECRAFT OFFICE</span></h1>
-        <p class="subtitle">TOP-DOWN PIXEL-ART VIRTUAL OFFICE &amp; AUTONOMOUS HITL CONSOLE</p>
+      <div class="sys-pill" id="hud-waha" title="WAHA WhatsApp Gateway (NOWEB)">
+        <span class="status-dot green"></span>
+        <span>WAHA: <strong id="val-waha">ON</strong></span>
+      </div>
+      <div class="sys-pill" id="hud-bridge" title="ExecutionBridge &amp; Git Worktrees">
+        <span class="status-dot blue"></span>
+        <span>BRIDGE: <strong id="val-workers">ATIVO</strong></span>
+      </div>
+      <div class="sys-pill" id="hud-findings" title="Achados no Vault">
+        <span class="status-dot purple"></span>
+        <span>VAULT: <strong id="val-findings">0</strong></span>
       </div>
     </div>
 
-    <!-- Retro System Status Indicators -->
-    <div class="hud-badges">
-      <div class="badge" id="badge-supabase" title="Banco de Dados Central Supabase">
-        <span class="dot-pixel green"></span>
-        <span class="badge-title">DB:</span>
-        <span class="badge-val" id="val-supabase">CONECTADO</span>
-      </div>
-      <div class="badge" id="badge-waha" title="WhatsApp HTTP API Gateway (Porta 3000)">
-        <span class="dot-pixel green"></span>
-        <span class="badge-title">WAHA:</span>
-        <span class="badge-val" id="val-waha">ONLINE</span>
-      </div>
-      <div class="badge" id="badge-findings" title="Achados de Auditoria Persistidos no Vault">
-        <span class="dot-pixel cyan"></span>
-        <span class="badge-title">VAULT:</span>
-        <span class="badge-val" id="val-findings">0 ACHADOS</span>
-      </div>
-      <div class="badge" id="badge-workers" title="Ponte de Execução e Worktrees Isolados">
-        <span class="dot-pixel purple"></span>
-        <span class="badge-title">BRIDGE:</span>
-        <span class="badge-val" id="val-workers">ATIVO</span>
-      </div>
-    </div>
-
-    <!-- Quick Action Bar -->
-    <div class="header-actions">
-      <button class="pixel-btn btn-anomaly glow-yellow" id="btn-trigger-anomaly" title="Dispara anomalia de umidade simulada no AgroSense">
-        ⚡ SIMULAR ANOMALIA AGROSENSE
+    <div class="hud-actions">
+      <button class="action-pill btn-warn" id="btn-trigger-anomaly" title="Simular Anomalia IoT no AgroSense">
+        ⚡ Simular Anomalia
       </button>
-      <button class="pixel-btn btn-audio" id="btn-toggle-sound" title="Alternar Efeitos Sonoros 8-Bit">
-        🔊 SOM: ON
+      <button class="action-pill btn-cmd" id="btn-open-global-cmd" title="Enviar Comando para Qualquer Agente ou Equipe">
+        🎯 Novo Comando
+      </button>
+      <button class="action-pill btn-icon" id="btn-reset-camera" title="Resetar Câmera 3D">
+        🎥
+      </button>
+      <button class="action-pill btn-icon" id="btn-toggle-logs" title="Abrir/Fechar Console de Telemetria">
+        📟
       </button>
     </div>
   </header>
 
-  <!-- Main Viewport Layout -->
-  <main class="viewport-layout">
-    <div class="office-screen-frame">
-      <!-- Room Navigation & Legend Header -->
-      <div class="screen-subbar">
-        <div class="rooms-indicator">
-          <span class="room-tag left-room"><i class="room-icon">🖥️</i> SALA DE TRABALHO &amp; WORKSTATIONS</span>
-          <span class="door-tag"><i class="door-icon">🚪</i> ENTRADA QUADRICULADA</span>
-          <span class="room-tag right-room"><i class="room-icon">☕</i> LOUNGE &amp; ÁREA DE CAFÉ</span>
-        </div>
-        <div class="screen-legend">
-          <span class="legend-chip"><i class="state-dot repouso"></i> Repouso</span>
-          <span class="legend-chip"><i class="state-dot alerta"></i> Alerta</span>
-          <span class="legend-chip"><i class="state-dot execucao"></i> Execução</span>
-          <span class="legend-chip"><i class="state-dot espera"></i> Espera (HITL)</span>
-        </div>
+  <!-- Top-Left Dark Glass Panel: DEPARTAMENTOS (9 Departments + Summary) -->
+  <aside class="departments-panel glass-panel" id="departments-panel">
+    <div class="panel-header">
+      <div class="panel-title-wrap">
+        <span class="panel-title">DEPARTAMENTOS</span>
+        <span class="panel-subtitle">9 Salas • 3 Andares • 56 Agentes IA</span>
       </div>
+      <button class="panel-collapse-btn" id="btn-collapse-depts" title="Minimizar/Expandir Painel">▾</button>
+    </div>
 
-      <!-- Top-Down 2D Pixel Canvas Viewport -->
-      <div class="canvas-container" id="canvas-wrapper">
-        <canvas id="office-canvas" width="960" height="540"></canvas>
-        <div id="canvas-tooltip" class="pixel-tooltip"></div>
+    <div class="departments-list" id="departments-list">
+      <!-- Populated dynamically by office.js with the 9 canonical departments -->
+    </div>
+
+    <div class="departments-summary" id="departments-summary">
+      <div class="summary-item">
+        <span class="sum-val" id="sum-total-agents">56</span>
+        <span class="sum-label">Agentes</span>
       </div>
-
-      <!-- Bottom Hint Bar -->
-      <div class="screen-statusbar">
-        <span class="status-tip">
-          🕹️ <strong>DICA DE COMANDO:</strong> Clique em qualquer <strong>Agente</strong> ou <strong>Mesa CRT</strong> para abrir o diálogo de inspeção, ver tarefas e autorizar com Ed25519.
-        </span>
-        <span class="status-clock" id="status-clock">00:00:00 UTC</span>
+      <div class="summary-divider"></div>
+      <div class="summary-item">
+        <span class="sum-val text-blue" id="sum-working-agents">18</span>
+        <span class="sum-label">Trabalhando</span>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-item">
+        <span class="sum-val text-purple" id="sum-waiting-agents">0</span>
+        <span class="sum-label">Aprovação HITL</span>
       </div>
     </div>
 
-    <!-- Retro 16-Bit RPG Dialogue Modal -->
-    <div class="rpg-modal-backdrop" id="dialogue-modal" style="display: none;">
-      <div class="rpg-dialogue-window">
-        <!-- Dialogue Window Titlebar -->
-        <div class="rpg-titlebar">
-          <span class="rpg-window-icon">📜</span>
-          <span class="rpg-title" id="modal-agent-title">AGENTE: COORDINATOR</span>
-          <button class="rpg-close-btn" id="modal-close-btn" title="Fechar Diálogo (ESC)">✖</button>
-        </div>
+    <div class="legend-bar">
+      <span class="leg-item"><i class="leg-dot repouso"></i>Repouso</span>
+      <span class="leg-item"><i class="leg-dot execucao"></i>Execução</span>
+      <span class="leg-item"><i class="leg-dot alerta"></i>Alerta</span>
+      <span class="leg-item"><i class="leg-dot espera"></i>HITL</span>
+    </div>
+  </aside>
 
-        <!-- Dialogue Content Body -->
-        <div class="rpg-body">
-          <!-- Left Column: Pixel Portrait & Status Badge -->
-          <div class="rpg-portrait-col">
-            <div class="portrait-frame">
-              <canvas id="portrait-canvas" width="72" height="72"></canvas>
+  <!-- Bottom Center Floating CTA Button (Visible in Fachada Mode) -->
+  <div class="bottom-cta-wrap" id="facade-cta-wrap">
+    <button class="btn-enter-building" id="btn-enter-building">
+      🏢 Entrar no prédio
+    </button>
+  </div>
+
+  <!-- Bottom-Left Camera Controls Hint -->
+  <div class="camera-hint-pill" id="camera-hint">
+    <span>🖱️ <strong>Arrastar Esq:</strong> Girar 3D</span>
+    <span class="sep">•</span>
+    <span><strong>Arrastar Dir / Shift:</strong> Mover (Pan)</span>
+    <span class="sep">•</span>
+    <span><strong>Scroll:</strong> Zoom</span>
+    <span class="sep">•</span>
+    <span><strong>Clique no Agente:</strong> Inspecionar / Comandar</span>
+  </div>
+
+  <!-- 3D Hover Tooltip -->
+  <div id="hover-tooltip" class="hover-tooltip" style="display: none;"></div>
+
+  <!-- Floating 3D Agent Inspector Card & Command Modal -->
+  <div class="inspector-backdrop" id="agent-inspector-modal" style="display: none;">
+    <div class="inspector-card glass-panel">
+      <div class="inspector-header">
+        <div class="inspector-avatar" id="insp-avatar">🤖</div>
+        <div class="inspector-title-block">
+          <div class="inspector-badges-row">
+            <span class="insp-floor-badge" id="insp-floor-badge">1º Andar</span>
+            <span class="insp-status-badge execucao" id="insp-status-badge">🔵 EXECUÇÃO</span>
+          </div>
+          <h2 id="insp-agent-name">Engenheiro AgroSense #01</h2>
+          <p id="insp-agent-role">Engenharia &amp; Projetos • Estação AgroSense</p>
+        </div>
+        <button class="inspector-close" id="insp-close-btn" title="Fechar (ESC)">✕</button>
+      </div>
+
+      <div class="inspector-body">
+        <!-- Agent Live Status & Current Task -->
+        <div class="insp-section">
+          <div class="insp-grid">
+            <div class="insp-field">
+              <span class="field-label">ID do Agente</span>
+              <code class="field-val" id="insp-agent-id">ag_eng_01</code>
             </div>
-            <div class="agent-badge-box" id="modal-agent-badge">
-              <span class="status-pill repouso" id="modal-status-pill">🟢 REPOUSO</span>
+            <div class="insp-field">
+              <span class="field-label">Departamento</span>
+              <span class="field-val" id="insp-dept-name">Engenharia &amp; Projetos</span>
+            </div>
+            <div class="insp-field">
+              <span class="field-label">Projeto / Alvo</span>
+              <span class="field-val" id="insp-project-id">agrosense</span>
+            </div>
+            <div class="insp-field">
+              <span class="field-label">Tarefa Ativa</span>
+              <span class="field-val" id="insp-task-id">Monitoramento Contínuo</span>
             </div>
           </div>
 
-          <!-- Right Column: Speech & Task Controls -->
-          <div class="rpg-info-col">
-            <div class="agent-meta">
-              <h2 id="modal-agent-name">Coordinator Agent</h2>
-              <p class="agent-role" id="modal-agent-role">Orquestração Cognitiva &amp; Roteamento Global</p>
+          <div class="insp-speech-box" id="insp-speech-box">
+            "Analisando telemetria e aguardando diretrizes de execução."
+          </div>
+
+          <!-- RFC 8785 Plan Hash & Challenge Block -->
+          <div class="insp-crypto-box" id="insp-crypto-box" style="display: none;">
+            <div class="crypto-row">
+              <span class="crypto-label">RFC 8785 Plan Hash (JCS SHA-256):</span>
+              <code class="crypto-code" id="insp-plan-hash">--</code>
             </div>
-
-            <!-- RPG Dialogue Box with animated text -->
-            <div class="rpg-speech-bubble">
-              <p id="modal-speech-text">Saudações, operador! O sistema está operando em conformidade com as diretrizes do Agentic OS.</p>
-            </div>
-
-            <!-- Active Task Details & HITL Approval Block -->
-            <div class="rpg-task-panel" id="modal-task-panel">
-              <div class="task-info-row">
-                <span class="info-label">Tarefa Ativa:</span>
-                <span class="info-val" id="modal-task-id">Nenhuma</span>
-              </div>
-              <div class="task-info-row" id="modal-plan-hash-row" style="display: none;">
-                <span class="info-label">Plan Hash (RFC 8785):</span>
-                <code class="info-code" id="modal-plan-hash">--</code>
-              </div>
-              <div class="task-info-row" id="modal-challenge-row" style="display: none;">
-                <span class="info-label">Challenge Token:</span>
-                <code class="info-code" id="modal-challenge-token">--</code>
-              </div>
-
-              <!-- One-Click Ed25519 Approval Action -->
-              <div class="approval-action-box" id="modal-approval-box" style="display: none;">
-                <button class="pixel-btn btn-approve-hitl glow-purple" id="modal-btn-approve">
-                  🔐 ASSINAR E APROVAR PLANO (Ed25519)
-                </button>
-                <p class="approval-note">Aprovação criptográfica instantânea. Desbloqueia worktree isolado no AgyRunner.</p>
-              </div>
-            </div>
-
-            <!-- RPG Action Buttons -->
-            <div class="rpg-action-buttons">
-              <button class="pixel-btn btn-rpg" id="modal-btn-talk">💬 CONVERSAR</button>
-              <button class="pixel-btn btn-rpg" id="modal-btn-trigger">⚡ DISPARAR TESTE</button>
-              <button class="pixel-btn btn-rpg" id="modal-btn-logs">📜 VER LOGS</button>
-              <button class="pixel-btn btn-rpg btn-subtle" id="modal-btn-dismiss">VOLTAR (ESC)</button>
+            <div class="crypto-row">
+              <span class="crypto-label">Token de Desafio (128-bit):</span>
+              <code class="crypto-code" id="insp-challenge-token">--</code>
             </div>
           </div>
+
+          <!-- HITL Ed25519 One-Click Approval Box -->
+          <div class="insp-approval-box" id="insp-approval-box" style="display: none;">
+            <div class="approval-banner">
+              <span>🟣 <strong>Aprovação Humana Necessária (GOV-006 / P3)</strong></span>
+              <p>Este agente gerou um plano determinístico e aguarda sua assinatura Ed25519 para liberar o Git Worktree.</p>
+            </div>
+            <button class="btn-approve-ed25519" id="insp-btn-approve">
+              🔐 Assinar e Aprovar com Ed25519 (POST /api/office/approve)
+            </button>
+          </div>
         </div>
+
+        <!-- Custom Command Assignment Form (POST /api/office/command) -->
+        <div class="insp-section cmd-section">
+          <label class="cmd-label" for="insp-command-input">
+            🎯 Enviar Comando Direto ao Agente / Equipe (Notebook, Dispositivos, WhatsApp ou Repositório):
+          </label>
+          <div class="cmd-presets">
+            <button type="button" class="preset-chip" data-prompt="Executar diagnóstico completo nos sensores AgroSense e gerar relatório no Vault">🌱 Diagnóstico AgroSense</button>
+            <button type="button" class="preset-chip" data-prompt="Auditar políticas PathGuard e verificar integridade das chaves Ed25519">🛡️ Auditar Segurança</button>
+            <button type="button" class="preset-chip" data-prompt="Sincronizar fila Outbox do WhatsApp WAHA e enviar resumo diário">💬 Sincronizar WhatsApp</button>
+            <button type="button" class="preset-chip" data-prompt="Rodar suíte de testes automatizados em worktree isolado">🧪 Rodar Testes</button>
+          </div>
+          <div class="cmd-input-row">
+            <input
+              type="text"
+              id="insp-command-input"
+              class="cmd-input"
+              placeholder="Digite uma instrução ou tarefa para este agente executar..."
+              autocomplete="off"
+            />
+            <button type="button" class="btn-send-cmd" id="insp-btn-send-cmd">
+              🚀 Enviar Comando
+            </button>
+          </div>
+          <div class="cmd-feedback" id="insp-cmd-feedback" style="display: none;"></div>
+        </div>
+      </div>
+
+      <div class="inspector-footer">
+        <button class="footer-btn" id="insp-btn-trigger-station">⚡ Simular Anomalia neste Setor</button>
+        <button class="footer-btn secondary" id="insp-btn-focus-cam">🎯 Focar Câmera 3D</button>
+        <button class="footer-btn subtle" id="insp-btn-close-footer">Fechar</button>
       </div>
     </div>
+  </div>
 
-    <!-- Bottom Telemetry & Console Log Drawer -->
-    <section class="console-drawer">
-      <div class="drawer-header">
-        <div class="drawer-title">
-          <span class="icon">📟</span>
-          <span>CONSOLE DE TELEMETRIA EM TEMPO REAL &amp; AUDITORIA</span>
-        </div>
-        <div class="drawer-tools">
-          <button class="pixel-btn btn-tiny" id="btn-clear-logs">LIMPAR LOGS</button>
-        </div>
+  <!-- Collapsible Telemetry & Audit Console Drawer (Bottom Right) -->
+  <section class="telemetry-drawer glass-panel collapsed" id="telemetry-drawer">
+    <div class="telemetry-header" id="telemetry-header-bar">
+      <div class="tel-title">
+        <span>📟</span>
+        <span>TELEMETRIA EM TEMPO REAL &amp; COMANDOS</span>
       </div>
-      <div class="console-body" id="console-stream">
-        <div class="log-line info">[00:00:00] [SYSTEM] Inicializando Vibecraft Virtual Office v0.6.0 (Top-Down Pixel Art)...</div>
-        <div class="log-line success">[00:00:00] [BRIDGE] Conexão com /api/office/state estabelecida via loopback blindado.</div>
+      <div class="tel-actions">
+        <button class="tel-btn" id="btn-clear-logs">Limpar</button>
+        <button class="tel-btn" id="btn-close-logs">▾</button>
       </div>
-    </section>
-  </main>
+    </div>
+    <div class="telemetry-body" id="console-stream">
+      <div class="log-entry info">[SYSTEM] Motor 3D Three.js r128 inicializado — AGENTIC HQ (3 Andares, 9 Departamentos, 56 Agentes).</div>
+    </div>
+  </section>
 
+  <!-- Local Vendored Three.js Engine (Zero External CDN Dependency) -->
+  <script src="vendor/three.min.js"></script>
   <script src="office.js"></script>
 </body>
 </html>

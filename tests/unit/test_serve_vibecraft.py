@@ -100,10 +100,47 @@ class TestVibecraftState(unittest.TestCase):
         self.assertEqual(state["status"], "online")
         self.assertIn("stations", state)
         self.assertIn("hud", state)
+        self.assertIn("building", state)
+        self.assertIn("departments", state)
+        self.assertIn("agents_summary", state)
+        self.assertIn("commands", state)
+        self.assertIn("command_history", state)
+
+        self.assertEqual(state["building"]["total_floors"], 3)
+        self.assertEqual(state["building"]["total_departments"], 9)
+        self.assertEqual(state["building"]["total_agents"], 56)
+        self.assertEqual(state["agents_summary"]["total"], 56)
 
         for s_id in CANONICAL_STATION_IDS:
             self.assertIn(s_id, state["stations"])
             self.assertEqual(state["stations"][s_id]["state"], "repouso")
+
+    def test_dispatch_command_flow(self):
+        """Dispatching a custom command assigns task to agent/department, computes plan hash, and records history."""
+        cmd_res = self.server_state.dispatch_command(
+            agent_id="agent_iot_02",
+            department="automacao_dispositivos",
+            project_id="agrosense",
+            prompt="Calibrar relé de irrigação no dispositivo MQTT 04",
+        )
+        self.assertTrue(cmd_res["success"])
+        self.assertEqual(cmd_res["agent_id"], "agent_iot_02")
+        self.assertEqual(cmd_res["department"], "automacao_dispositivos")
+        self.assertEqual(cmd_res["project_id"], "agrosense")
+        self.assertEqual(cmd_res["state"], "espera")
+        self.assertTrue(len(cmd_res["plan_hash"]) == 64)
+        self.assertTrue(len(cmd_res["challenge_token"]) == 32)
+        self.assertIn("office_state", cmd_res)
+
+        state = cmd_res["office_state"]
+        self.assertEqual(state["departments"]["automacao_dispositivos"]["state"], "espera")
+        self.assertEqual(state["departments"]["automacao_dispositivos"]["waiting_approval"], 1)
+        self.assertEqual(len(state["commands"]), 1)
+        self.assertEqual(state["commands"][0]["task_id"], cmd_res["task_id"])
+
+        # Empty prompt should fail gracefully
+        empty_res = self.server_state.dispatch_command(prompt="   ")
+        self.assertFalse(empty_res["success"])
 
     def test_trigger_anomaly_and_approval_flow(self):
         """Triggering anomaly creates task in espera; approving executes and finishes."""
@@ -222,6 +259,40 @@ class TestVibecraftHttpServer(unittest.TestCase):
             task_id = trig_data["task_id"]
 
         # 2. POST /api/office/approve
+        appr_url = f"http://127.0.0.1:{self.port}/api/office/approve"
+        appr_body = json.dumps({"task_id": task_id, "decision": "approved"}).encode("utf-8")
+        appr_req = Request(appr_url, data=appr_body, headers={"Content-Type": "application/json"})
+        with urlopen(appr_req) as resp:
+            self.assertEqual(resp.status, 200)
+            appr_data = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(appr_data["success"])
+            self.assertEqual(appr_data["status"], "approved")
+
+    def test_post_command_endpoint(self):
+        cmd_url = f"http://127.0.0.1:{self.port}/api/office/command"
+        cmd_body = json.dumps({
+            "agent_id": "agent_waha_01",
+            "department": "recepcao_waha",
+            "project_id": "tupilingo",
+            "prompt": "Enviar relatório diário de status via WhatsApp WAHA",
+        }).encode("utf-8")
+        req = Request(cmd_url, data=cmd_body, headers={"Content-Type": "application/json"})
+        with urlopen(req) as resp:
+            self.assertEqual(resp.status, 200)
+            data = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(data["success"])
+            self.assertEqual(data["agent_id"], "agent_waha_01")
+            self.assertEqual(data["department"], "recepcao_waha")
+            self.assertEqual(data["project_id"], "tupilingo")
+            self.assertEqual(data["state"], "espera")
+            self.assertIn("office_state", data)
+            self.assertEqual(
+                data["office_state"]["departments"]["recepcao_waha"]["state"],
+                "espera",
+            )
+            task_id = data["task_id"]
+
+        # Approve the custom command task via /api/office/approve
         appr_url = f"http://127.0.0.1:{self.port}/api/office/approve"
         appr_body = json.dumps({"task_id": task_id, "decision": "approved"}).encode("utf-8")
         appr_req = Request(appr_url, data=appr_body, headers={"Content-Type": "application/json"})

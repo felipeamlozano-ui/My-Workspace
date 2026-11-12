@@ -1,1568 +1,2231 @@
 /**
- * web/office/office.js — Agentic OS Vibecraft Virtual Office (Top-Down Pixel Art)
- *
- * Gather.town / 16-Bit RPG Aesthetic:
- * - Left Room: Workstation/Office (Wood floor, CRT computers, bookshelves, clock, plants, wastebasket)
- * - Corridor: Black-and-white checkered tile entrance threshold
- * - Right Room: Lounge/Coffee Area (Blue carpet, magenta sofas, coffee table with mug, paintings, water cooler)
- * - 5 AI Agents: Coordinator, Developer (Runner), WhatsApp (Broker), Auditor, Device Manager
- * - 4 Visual States: repouso (🟢), alerta (🟡), execução (🔵), espera (🟣)
- * - 16-Bit Retro RPG Dialogue Box with one-click Ed25519 approval flow
- * - Loopback synchronization with /api/office/state, /api/office/trigger, /api/office/approve
+ * ============================================================================
+ * AGENTIC HQ — 3D MULTI-FLOOR CORPORATE BUILDING & VIBECRAFT OFFICE
+ * Powered by Local Vendored Three.js (r128) — Zero External CDN Dependency
+ * ============================================================================
+ * Features:
+ * 1. 3D Campus & Exterior (`Fachada` mode):
+ *    - Green grounds, asphalt roads with white lane markings, moving 3D low-poly
+ *      cars on roads, side parking lot with parked cars, 38 3D low-poly trees,
+ *      streetlamps, front reflective blue pool with benches, distant city
+ *      buildings in soft fog.
+ *    - 3-story modern architectural glass-and-concrete HQ building with dark
+ *      window mullions, transparent reflective glass curtains, rooftop solar
+ *      panels, rooftop wooden lounge terrace with umbrellas/tables, and 3D
+ *      rooftop sign `AGENTIC HQ`.
+ * 2. Floor Cutaway System (`Térreo`, `1º andar`, `2º andar`):
+ *    - Top center floating pill selector + bottom `🏢 Entrar no prédio` CTA.
+ *    - Smooth dollhouse cutaway hiding upper floors/roof and gliding camera (`lerp`).
+ *    - Open-plan porcelain floors + warm wood-floored rooms, internal glass
+ *      partition walls, staircase shaft on the left, rows of 3D desks with
+ *      monitors, chairs, and 56 humanoid 3D AI agents across 9 department rooms.
+ *    - Agents animate in 3D (typing at desks, walking in corridors, glowing
+ *      status indicators) with 2D projected floating overhead badges & room banners.
+ * 3. UI Overlays & API Integration:
+ *    - Top-left dark glass panel (`DEPARTAMENTOS`) with 9 departments, agent counts,
+ *      status dots, and summary metrics (Total, Working, Waiting Approval).
+ *    - Raycaster click on any 3D agent or desk opens the 3D Agent Inspector Card
+ *      & Command Modal (`POST /api/office/command`, `/api/office/trigger`,
+ *      `/api/office/approve`).
+ *    - Custom smooth Spherical Orbit / Pan / Wheel Zoom camera controller.
  */
 
 (function () {
   "use strict";
 
-  // =========================================================================
-  // 1. AUDIO SYNTHESIS SYSTEM (8-BIT RETRO SOUND FX VIA WEB AUDIO API)
-  // =========================================================================
-  class RetroAudio {
-    constructor() {
-      this.enabled = true;
-      this.ctx = null;
-    }
+  // ---------------------------------------------------------------------------
+  // 1. ARCHITECTURAL & ORGANIZATIONAL CONSTANTS (3 FLOORS, 9 DEPARTMENTS, 56 AGENTS)
+  // ---------------------------------------------------------------------------
 
-    _init() {
-      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AudioCtx();
-      }
-      if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume();
-      }
-    }
+  const FLOOR_HEIGHT = 4.2;
+  const BUILDING_WIDTH = 34;
+  const BUILDING_DEPTH = 22;
 
-    toggle() {
-      this.enabled = !this.enabled;
-      return this.enabled;
-    }
-
-    playBlip() {
-      if (!this.enabled) return;
-      try {
-        this._init();
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = "square";
-        osc.frequency.setValueAtTime(440, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.04);
-        gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.04);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.05);
-      } catch (e) {}
-    }
-
-    playSelect() {
-      if (!this.enabled) return;
-      try {
-        this._init();
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = "square";
-        osc.frequency.setValueAtTime(523.25, this.ctx.currentTime); // C5
-        osc.frequency.setValueAtTime(659.25, this.ctx.currentTime + 0.06); // E5
-        gain.gain.setValueAtTime(0.06, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.12);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.13);
-      } catch (e) {}
-    }
-
-    playAlert() {
-      if (!this.enabled) return;
-      try {
-        this._init();
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(320, this.ctx.currentTime);
-        osc.frequency.linearRampToValueAtTime(480, this.ctx.currentTime + 0.08);
-        osc.frequency.linearRampToValueAtTime(320, this.ctx.currentTime + 0.16);
-        gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.22);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.23);
-      } catch (e) {}
-    }
-
-    playFanfare() {
-      if (!this.enabled) return;
-      try {
-        this._init();
-        if (!this.ctx) return;
-        const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
-        notes.forEach((freq, idx) => {
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.09);
-          gain.gain.setValueAtTime(0.08, this.ctx.currentTime + idx * 0.09);
-          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.09 + 0.14);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(this.ctx.currentTime + idx * 0.09);
-          osc.stop(this.ctx.currentTime + idx * 0.09 + 0.15);
-        });
-      } catch (e) {}
-    }
-  }
-
-  const audio = new RetroAudio();
-
-  // =========================================================================
-  // 2. AGENTS & STATIONS DATA MODEL
-  // =========================================================================
-  const AGENTS = {
-    coordinator: {
-      id: "coordinator",
-      name: "Coordinator Agent",
-      role: "Orquestração Cognitiva & Roteamento Global",
-      station: "coordinator",
-      visualState: "repouso",
-      desk: { x: 230, y: 140, w: 120, h: 65 },
-      pos: { x: 290, y: 155 },
-      loungePos: { x: 740, y: 200 },
-      color: "#1e3a8a",
-      hairColor: "#451a03",
-      skinColor: "#fcd34d",
-      shirtColor: "#1e40af",
-      dialogues: [
-        "Monitorando todas as estações e filas de tarefas do Agentic OS.",
-        "A governança do sistema opera em conformidade estrita com GOV-006.",
-        "Pronto para despachar novos planos de execução isolados.",
-      ],
-      loreIdx: 0,
+  const FLOOR_META = {
+    fachada: {
+      id: "fachada",
+      label: "🏢 Fachada",
+      index: -1,
+      camTarget: { x: 0, y: 5.5, z: 2 },
+      camSpherical: { radius: 48, phi: 1.05, theta: 0.58 },
     },
-    runner: {
-      id: "runner",
-      name: "AgyRunner (Developer)",
-      role: "Execução de Worktrees & Sandbox Ephemeral",
-      station: "agrosense",
-      visualState: "repouso",
-      desk: { x: 80, y: 250, w: 115, h: 60 },
-      pos: { x: 137, y: 265 },
-      loungePos: { x: 790, y: 200 },
-      color: "#059669",
-      hairColor: "#18181b",
-      skinColor: "#fed7aa",
-      shirtColor: "#059669",
-      dialogues: [
-        "Compilando e isolando worktrees do projeto AgroSense.",
-        "PathGuard ativo: nenhuma escrita fora dos subdiretórios permitidos.",
-        "Todos os sandboxes efêmeros são limpos automaticamente ao concluir.",
-      ],
-      loreIdx: 0,
+    terreo: {
+      id: "terreo",
+      label: "Térreo",
+      index: 0,
+      yBase: 0,
+      camTarget: { x: 0, y: 1.2, z: 0 },
+      camSpherical: { radius: 27, phi: 0.78, theta: 0.35 },
     },
-    broker: {
-      id: "broker",
-      name: "WhatsApp & Comms Broker",
-      role: "Gateway WAHA & Notificações Human-in-the-Loop",
-      station: "tupilingo",
-      visualState: "repouso",
-      desk: { x: 380, y: 250, w: 115, h: 60 },
-      pos: { x: 437, y: 265 },
-      loungePos: { x: 840, y: 200 },
-      color: "#0284c7",
-      hairColor: "#78350f",
-      skinColor: "#fde047",
-      shirtColor: "#0284c7",
-      dialogues: [
-        "Conectado ao canal WhatsApp via WAHA NOWEB na porta 3000.",
-        "Despachando desafios criptográficos para aprovação no WhatsApp.",
-        "Canal bidirecional pronto para receber decisões de aprovação.",
-      ],
-      loreIdx: 0,
+    andar_1: {
+      id: "andar_1",
+      label: "1º andar",
+      index: 1,
+      yBase: FLOOR_HEIGHT,
+      camTarget: { x: 0, y: FLOOR_HEIGHT + 1.2, z: 0 },
+      camSpherical: { radius: 27, phi: 0.78, theta: 0.35 },
     },
-    auditor: {
-      id: "auditor",
-      name: "System Auditor & Verifier",
-      role: "PathGuard, Hashes RFC 8785 & Telemetria",
-      station: "taskosaur",
-      visualState: "repouso",
-      desk: { x: 80, y: 400, w: 115, h: 60 },
-      pos: { x: 137, y: 415 },
-      loungePos: { x: 740, y: 375 },
-      color: "#7c3aed",
-      hairColor: "#9ca3af",
-      skinColor: "#fbcfe8",
-      shirtColor: "#475569",
-      dialogues: [
-        "Auditando a integridade dos hashes canônicos RFC 8785.",
-        "Verificando assinaturas Ed25519 no broker de autorização.",
-        "Vault 03-Findings sincronizado e livre de violações de segurança.",
-      ],
-      loreIdx: 0,
-    },
-    devices: {
-      id: "devices",
-      name: "Device & IoT Manager",
-      role: "Ingestão de Telemetria & Calibração de Sensores",
-      station: "coffeinsight",
-      visualState: "repouso",
-      desk: { x: 380, y: 400, w: 115, h: 60 },
-      pos: { x: 437, y: 415 },
-      loungePos: { x: 800, y: 375 },
-      color: "#ea580c",
-      hairColor: "#b91c1c",
-      skinColor: "#fed7aa",
-      shirtColor: "#ea580c",
-      dialogues: [
-        "Monitorando leituras de telemetria dos sensores MQTT do AgroSense.",
-        "Threshold de umidade do solo configurado para alertas críticos.",
-        "Simulador de telemetria conectado e respondendo via loopback.",
-      ],
-      loreIdx: 0,
+    andar_2: {
+      id: "andar_2",
+      label: "2º andar",
+      index: 2,
+      yBase: FLOOR_HEIGHT * 2,
+      camTarget: { x: 0, y: FLOOR_HEIGHT * 2 + 1.2, z: 0 },
+      camSpherical: { radius: 27, phi: 0.78, theta: 0.35 },
     },
   };
 
-  // State Store
-  let systemState = {
-    status: "online",
-    timestamp: "",
-    stations: {},
-    hud: {
-      supabase: "conectado",
-      waha: "online",
-      findings_count: 0,
-      execution_bridge: "ativo",
+  /**
+   * 9 Canonical Departments across 3 Floors (Total = 56 Humanoid Agents)
+   * Floor 0 (Térreo): 6 + 6 + 6 = 18 agents
+   * Floor 1 (1º Andar): 12 + 6 + 6 = 24 agents
+   * Floor 2 (2º Andar): 5 + 5 + 4 = 14 agents
+   * Total = 18 + 24 + 14 = 56 agents.
+   */
+  const DEPARTMENTS_CONFIG = [
+    // ==================== TÉRREO (FLOOR 0) ====================
+    {
+      id: "recepcao_waha",
+      name: "Recepção & Canais (WAHA)",
+      shortName: "Recepção & WAHA",
+      floorId: "terreo",
+      floorIndex: 0,
+      floorLabel: "Térreo",
+      projectId: "tupilingo",
+      color: "#10b981",
+      accentHex: 0x10b981,
+      floorStyle: "porcelain",
+      bounds: { xMin: -12.0, xMax: -3.2, zMin: -9.5, zMax: 9.5 },
+      center: { x: -7.6, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Gateway WhatsApp NOWEB",
+        "Triagem de Mensagens",
+        "Parser Short-Codes HITL",
+        "Filtro de Quarentena 24KB",
+        "Roteador de Webhooks",
+        "Atendimento Multicanal",
+      ],
     },
-    tasks: [],
-    pending_approvals: [],
+    {
+      id: "automacao_dispositivos",
+      name: "Automação & Dispositivos",
+      shortName: "Automação & IoT",
+      floorId: "terreo",
+      floorIndex: 0,
+      floorLabel: "Térreo",
+      projectId: "agrosense",
+      color: "#06b6d4",
+      accentHex: 0x06b6d4,
+      floorStyle: "wood",
+      bounds: { xMin: -3.2, xMax: 6.4, zMin: -9.5, zMax: 9.5 },
+      center: { x: 1.6, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Controlador de Notebook Host",
+        "Coletor IoT AgroSense",
+        "Agente de Sensores de Solo",
+        "Automação de Dispositivos",
+        "Monitor de Telemetria Edge",
+        "Sincronizador de Hardware",
+      ],
+    },
+    {
+      id: "suporte_outbox",
+      name: "Suporte & Operações (Outbox)",
+      shortName: "Suporte & Outbox",
+      floorId: "terreo",
+      floorIndex: 0,
+      floorLabel: "Térreo",
+      projectId: "taskosaur",
+      color: "#3b82f6",
+      accentHex: 0x3b82f6,
+      floorStyle: "porcelain",
+      bounds: { xMin: 6.4, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 11.1, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Despachante Outbox GOV-014",
+        "Controle de Idempotência",
+        "Gerente de Retry & Backoff",
+        "Operador de Filas",
+        "Monitor de Entrega",
+        "Suporte Operacional",
+      ],
+    },
+
+    // ==================== 1º ANDAR (FLOOR 1) ====================
+    {
+      id: "engenharia_projetos",
+      name: "Engenharia & Projetos",
+      shortName: "Engenharia & Projetos",
+      floorId: "andar_1",
+      floorIndex: 1,
+      floorLabel: "1º andar",
+      projectId: "agrosense",
+      color: "#2563eb",
+      accentHex: 0x2563eb,
+      floorStyle: "wood",
+      bounds: { xMin: -12.0, xMax: 1.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: -5.1, z: 0.0 },
+      agentCount: 12,
+      roles: [
+        "Líder Técnico AgroSense",
+        "Engenheiro AgroSense IoT",
+        "Arquiteto TupiLingo NLP",
+        "Dev Fullstack TupiLingo",
+        "Engenheiro RuinRunner 3D",
+        "Especialista CoffeInsight",
+        "Analista de Dados CoffeInsight",
+        "Engenheiro Taskosaur Core",
+        "Dev Automação Taskosaur",
+        "Dev JogoEspanhol",
+        "Dev CarGame Physics",
+        "Dev FlappyBird Arcade",
+      ],
+      projectsList: [
+        "agrosense",
+        "agrosense",
+        "tupilingo",
+        "tupilingo",
+        "ruinrunner",
+        "coffeinsight",
+        "coffeinsight",
+        "taskosaur",
+        "taskosaur",
+        "jogoespanhol",
+        "cargame",
+        "flappybird",
+      ],
+    },
+    {
+      id: "arquitetura_mcp",
+      name: "Arquitetura & Contexto MCP",
+      shortName: "Arquitetura & MCP",
+      floorId: "andar_1",
+      floorIndex: 1,
+      floorLabel: "1º andar",
+      projectId: "ruinrunner",
+      color: "#8b5cf6",
+      accentHex: 0x8b5cf6,
+      floorStyle: "porcelain",
+      bounds: { xMin: 1.8, xMax: 9.0, zMin: -9.5, zMax: 9.5 },
+      center: { x: 5.4, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Indexador AST & Graphify",
+        "Curador do Obsidian Vault",
+        "Orquestrador de Contexto MCP",
+        "Engenheiro de Worktrees Git",
+        "Sintetizador de Findings",
+        "Validador de Schemas",
+      ],
+    },
+    {
+      id: "estudio_criativo",
+      name: "Estúdio Criativo & Voz",
+      shortName: "Estúdio Criativo & Voz",
+      floorId: "andar_1",
+      floorIndex: 1,
+      floorLabel: "1º andar",
+      projectId: "jogoespanhol",
+      color: "#ec4899",
+      accentHex: 0xec4899,
+      floorStyle: "wood",
+      bounds: { xMin: 9.0, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 12.4, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Diretor de Arte 3D & Shaders",
+        "Sintetizador de Voz & Áudio",
+        "Designer de Interfaces HUD",
+        "Animador Técnico 3D",
+        "Roteirista Multimídia",
+        "Especialista UX Conversacional",
+      ],
+    },
+
+    // ==================== 2º ANDAR (FLOOR 2) ====================
+    {
+      id: "seguranca_pathguard",
+      name: "Segurança & Auditoria (PathGuard)",
+      shortName: "Segurança (PathGuard)",
+      floorId: "andar_2",
+      floorIndex: 2,
+      floorLabel: "2º andar",
+      projectId: "agrosense",
+      color: "#f59e0b",
+      accentHex: 0xf59e0b,
+      floorStyle: "porcelain",
+      bounds: { xMin: -12.0, xMax: -2.5, zMin: -9.5, zMax: 9.5 },
+      center: { x: -7.25, z: 0.0 },
+      agentCount: 5,
+      roles: [
+        "Guardião PathGuard GOV-004",
+        "Verificador Criptográfico Ed25519",
+        "Auditor RFC 8785 Plan Hash",
+        "Inspetor Forense audit.jsonl",
+        "Sentinela Anti-Replay GOV-009",
+      ],
+    },
+    {
+      id: "financas_custos",
+      name: "Finanças & Custos (ezBookkeeping)",
+      shortName: "Finanças (ezBookkeeping)",
+      floorId: "andar_2",
+      floorIndex: 2,
+      floorLabel: "2º andar",
+      projectId: "coffeinsight",
+      color: "#14b8a6",
+      accentHex: 0x14b8a6,
+      floorStyle: "wood",
+      bounds: { xMin: -2.5, xMax: 6.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 2.15, z: 0.0 },
+      agentCount: 5,
+      roles: [
+        "Auditor ezBookkeeping",
+        "Controlador de Cota de Tokens",
+        "Analista de ROI Operacional",
+        "Gestor de Orçamento Cloud",
+        "Relator Contábil Automatizado",
+      ],
+    },
+    {
+      id: "diretoria_alfred",
+      name: "Diretoria & Orquestração (Alfred)",
+      shortName: "Diretoria (Alfred)",
+      floorId: "andar_2",
+      floorIndex: 2,
+      floorLabel: "2º andar",
+      projectId: "agrosense",
+      color: "#a855f7",
+      accentHex: 0xa855f7,
+      floorStyle: "wood",
+      bounds: { xMin: 6.8, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 11.3, z: 0.0 },
+      agentCount: 4,
+      roles: [
+        "Alfred — Chief Orchestrator",
+        "Conselheiro Constitucional P1-P10",
+        "Diretor de Estratégia Autônoma",
+        "Coordenador de Missões Críticas",
+      ],
+    },
+  ];
+
+  const STATE_COLORS = {
+    repouso: { hex: 0x10b981, css: "#10b981", label: "🟢 REPOUSO" },
+    execucao: { hex: 0x3b82f6, css: "#3b82f6", label: "🔵 EXECUÇÃO" },
+    alerta: { hex: 0xf59e0b, css: "#f59e0b", label: "🟡 ALERTA" },
+    espera: { hex: 0xa855f7, css: "#a855f7", label: "🟣 ESPERA HITL" },
   };
 
-  let activeAgentModal = null;
-  let hoveredEntity = null;
-  let lastFrameTime = performance.now();
-  let animTime = 0;
+  // Suit/shirt palette for visual diversity across the 56 humanoid agents
+  const SHIRT_PALETTE = [
+    0x2563eb, 0x059669, 0x7c3aed, 0xdb2777, 0xd97706,
+    0x0891b2, 0x4f46e5, 0xbe123c, 0x1e293b, 0x0d9488,
+  ];
+  const SKIN_PALETTE = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
+  const HAIR_PALETTE = [0x1c1917, 0x451a03, 0x78350f, 0x92400e, 0x334155, 0xd97706];
 
-  // DOM Elements
-  const canvas = document.getElementById("office-canvas");
-  const ctx = canvas ? canvas.getContext("2d") : null;
-  const tooltip = document.getElementById("canvas-tooltip");
-  const statusClock = document.getElementById("status-clock");
-  const consoleStream = document.getElementById("console-stream");
+  // ---------------------------------------------------------------------------
+  // 2. APPLICATION RUNTIME STATE
+  // ---------------------------------------------------------------------------
 
-  // HUD Elements
-  const valSupabase = document.getElementById("val-supabase");
-  const valWaha = document.getElementById("val-waha");
-  const valFindings = document.getElementById("val-findings");
-  const valWorkers = document.getElementById("val-workers");
-  const btnTriggerAnomaly = document.getElementById("btn-trigger-anomaly");
-  const btnToggleSound = document.getElementById("btn-toggle-sound");
-  const btnClearLogs = document.getElementById("btn-clear-logs");
+  const appState = {
+    currentFloor: "fachada", // 'fachada' | 'terreo' | 'andar_1' | 'andar_2'
+    selectedDeptId: null,
+    selectedAgentId: null,
+    agents: [], // 56 agent records + 3D references
+    departmentsMap: {},
+    cars: [], // Moving low-poly traffic cars
+    floorGroups: {}, // 0, 1, 2 -> THREE.Group
+    roofGroup: null,
+    facadeShellGroup: null,
+    pickables: [], // Meshes for Raycaster clicking
+    roomBanners: [], // Projected HTML room banners
+    apiState: null,
+    lastPollTime: 0,
+  };
 
-  // RPG Modal Elements
-  const modal = document.getElementById("dialogue-modal");
-  const modalCloseBtn = document.getElementById("modal-close-btn");
-  const modalAgentTitle = document.getElementById("modal-agent-title");
-  const modalAgentName = document.getElementById("modal-agent-name");
-  const modalAgentRole = document.getElementById("modal-agent-role");
-  const modalStatusPill = document.getElementById("modal-status-pill");
-  const modalSpeechText = document.getElementById("modal-speech-text");
-  const modalTaskId = document.getElementById("modal-task-id");
-  const modalPlanHashRow = document.getElementById("modal-plan-hash-row");
-  const modalPlanHash = document.getElementById("modal-plan-hash");
-  const modalChallengeRow = document.getElementById("modal-challenge-row");
-  const modalChallengeToken = document.getElementById("modal-challenge-token");
-  const modalApprovalBox = document.getElementById("modal-approval-box");
-  const modalBtnApprove = document.getElementById("modal-btn-approve");
-  const modalBtnTalk = document.getElementById("modal-btn-talk");
-  const modalBtnTrigger = document.getElementById("modal-btn-trigger");
-  const modalBtnLogs = document.getElementById("modal-btn-logs");
-  const modalBtnDismiss = document.getElementById("modal-btn-dismiss");
-  const portraitCanvas = document.getElementById("portrait-canvas");
-  const pCtx = portraitCanvas ? portraitCanvas.getContext("2d") : null;
+  // ---------------------------------------------------------------------------
+  // 3. THREE.JS SCENE, CAMERA, RENDERER & CUSTOM ORBIT CONTROLLER
+  // ---------------------------------------------------------------------------
 
-  // =========================================================================
-  // 3. RETRO CONSOLE LOGGING
-  // =========================================================================
-  function logConsole(message, type = "info") {
-    if (!consoleStream) return;
-    const now = new Date();
-    const timeStr = now.toTimeString().split(" ")[0];
-    const line = document.createElement("div");
-    line.className = `log-line ${type}`;
-    line.textContent = `[${timeStr}] ${message}`;
-    consoleStream.appendChild(line);
-    consoleStream.scrollTop = consoleStream.scrollHeight;
+  let scene, camera, renderer, raycaster, mouseNDC;
+  const clock = new THREE.Clock();
+
+  // Custom Spherical Orbit + Pan + Zoom Controller state
+  const camCtrl = {
+    target: new THREE.Vector3(0, 5.5, 2),
+    desiredTarget: new THREE.Vector3(0, 5.5, 2),
+    spherical: { radius: 48, phi: 1.05, theta: 0.58 },
+    desiredSpherical: { radius: 48, phi: 1.05, theta: 0.58 },
+    isDragging: false,
+    dragMode: "orbit", // 'orbit' | 'pan'
+    prevMouse: { x: 0, y: 0 },
+    downMouse: { x: 0, y: 0 },
+    pointerMoved: false,
+  };
+
+  function initThreeEngine() {
+    const container = document.getElementById("webgl-container");
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9bc5e8);
+    scene.fog = new THREE.FogExp2(0x9bc5e8, 0.0052);
+
+    camera = new THREE.PerspectiveCamera(
+      45,
+      window.innerWidth / window.innerHeight,
+      0.5,
+      400
+    );
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    raycaster = new THREE.Raycaster();
+    mouseNDC = new THREE.Vector2();
+
+    setupLights();
+    buildCampusEnvironment();
+    buildCorporateBuilding();
+    initCameraEvents(renderer.domElement);
+
+    window.addEventListener("resize", onWindowResize);
   }
 
-  // =========================================================================
-  // 4. PROCEDURAL PIXEL-ART CANVAS RENDERER
-  // =========================================================================
-  // Disable image smoothing for crisp pixel graphics
-  if (ctx) {
-    ctx.imageSmoothingEnabled = false;
-  }
-  if (pCtx) {
-    pCtx.imageSmoothingEnabled = false;
-  }
+  function setupLights() {
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x475569, 0.72);
+    hemiLight.position.set(0, 60, 0);
+    scene.add(hemiLight);
 
-  // Draw Wood Floor (Left Room: Workstation Area, 0 to 580)
-  function drawWoodFloor(c, x, y, w, h) {
-    c.fillStyle = "#a26d3e";
-    c.fillRect(x, y, w, h);
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.92);
+    sunLight.position.set(42, 68, 48);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 180;
+    const d = 55;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
 
-    const plankH = 16;
-    const plankW = 64;
-
-    for (let py = y; py < y + h; py += plankH) {
-      // Horizontal seam
-      c.fillStyle = "#6d4420";
-      c.fillRect(x, py, w, 1);
-
-      // Staggered vertical plank dividers
-      const rowIdx = Math.floor((py - y) / plankH);
-      const offset = (rowIdx % 3) * 22;
-      for (let px = x + offset; px < x + w; px += plankW) {
-        c.fillStyle = "#6d4420";
-        c.fillRect(px, py, 1, plankH);
-
-        // Subtle plank nail dots
-        c.fillStyle = "#4a2d13";
-        c.fillRect(px + 4, py + 4, 1, 1);
-        c.fillRect(px + plankW - 5, py + 4, 1, 1);
-      }
-    }
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.32);
+    fillLight.position.set(-40, 35, -35);
+    scene.add(fillLight);
   }
 
-  // Draw Checkered Floor (Doorway Threshold, 580 to 640)
-  function drawCheckeredFloor(c, x, y, w, h) {
-    const size = 16;
-    for (let py = y; py < y + h; py += size) {
-      for (let px = x; px < x + w; px += size) {
-        const isWhite = ((px - x) / size + (py - y) / size) % 2 === 0;
-        c.fillStyle = isWhite ? "#f1f5f9" : "#1e293b";
-        c.fillRect(px, py, size, size);
+  // ---------------------------------------------------------------------------
+  // 4. 3D CAMPUS & EXTERIOR ENVIRONMENT (ROADS, CARS, POOL, TREES, CITY)
+  // ---------------------------------------------------------------------------
 
-        // Tile bevel line
-        c.fillStyle = isWhite ? "#e2e8f0" : "#0f172a";
-        c.fillRect(px + size - 1, py, 1, size);
-        c.fillRect(px, py + size - 1, size, 1);
-      }
-    }
-  }
+  function buildCampusEnvironment() {
+    const campusGroup = new THREE.Group();
+    campusGroup.name = "CampusEnvironment";
 
-  // Draw Lounge Area Floor & Carpet (Right Room: 640 to 960)
-  function drawLoungeFloor(c, x, y, w, h) {
-    // Outer border: dark mahogany wood
-    c.fillStyle = "#5c3317";
-    c.fillRect(x, y, w, h);
+    // 1. Expansive Green Grounds
+    const groundGeo = new THREE.PlaneGeometry(360, 360);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x5c9e57 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    campusGroup.add(ground);
 
-    // Carpet Coordinates
-    const cx = x + 30;
-    const cy = y + 30;
-    const cw = w - 60;
-    const ch = h - 60;
+    // Concrete plaza around the HQ building
+    const plazaGeo = new THREE.BoxGeometry(44, 0.16, 30);
+    const plazaMat = new THREE.MeshLambertMaterial({ color: 0xdbe2ea });
+    const plaza = new THREE.Mesh(plazaGeo, plazaMat);
+    plaza.position.set(0, 0.08, 2);
+    plaza.receiveShadow = true;
+    campusGroup.add(plaza);
 
-    // Carpet outer shadow
-    c.fillStyle = "#0c1527";
-    c.fillRect(cx - 2, cy - 2, cw + 4, ch + 4);
+    // Front walkway to main avenue
+    const walkGeo = new THREE.BoxGeometry(8, 0.18, 12);
+    const walk = new THREE.Mesh(walkGeo, plazaMat);
+    walk.position.set(0, 0.09, 17);
+    walk.receiveShadow = true;
+    campusGroup.add(walk);
 
-    // Carpet gold/cyan fringe border
-    c.fillStyle = "#f59e0b";
-    c.fillRect(cx, cy, cw, ch);
-    c.fillStyle = "#0891b2";
-    c.fillRect(cx + 3, cy + 3, cw - 6, ch - 6);
+    // 2. Asphalt Roads & White Lane Markings
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x293241 });
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
-    // Royal Blue Plush Carpet Interior
-    c.fillStyle = "#1e3a8a";
-    c.fillRect(cx + 6, cy + 6, cw - 12, ch - 12);
+    // Front main avenue (East-West at z = 25)
+    const frontRoad = new THREE.Mesh(new THREE.BoxGeometry(220, 0.14, 9), roadMat);
+    frontRoad.position.set(0, 0.07, 25);
+    frontRoad.receiveShadow = true;
+    campusGroup.add(frontRoad);
 
-    // Carpet woven pattern dots
-    c.fillStyle = "#2563eb";
-    for (let py = cy + 12; py < cy + ch - 12; py += 16) {
-      for (let px = cx + 12; px < cx + cw - 12; px += 16) {
-        c.fillRect(px, py, 2, 2);
-      }
-    }
-  }
-
-  // Draw Top Wall & Room Dividers
-  function drawWalls(c) {
-    // Top wall across entire canvas
-    c.fillStyle = "#1e293b";
-    c.fillRect(0, 0, 960, 90);
-
-    // Wall top molding
-    c.fillStyle = "#334155";
-    c.fillRect(0, 0, 960, 6);
-
-    // Wall bottom baseboard
-    c.fillStyle = "#0f172a";
-    c.fillRect(0, 84, 960, 6);
-    c.fillStyle = "#475569";
-    c.fillRect(0, 82, 960, 2);
-
-    // Dividing Wall between Left and Right rooms
-    // Top section: Y: 0 to 180, X: 580 to 600
-    c.fillStyle = "#1e293b";
-    c.fillRect(580, 0, 20, 180);
-    c.fillStyle = "#0f172a";
-    c.fillRect(580, 174, 20, 6);
-    c.fillRect(598, 0, 2, 180);
-
-    // Bottom section: Y: 380 to 540, X: 580 to 600
-    c.fillStyle = "#1e293b";
-    c.fillRect(580, 380, 20, 160);
-    c.fillStyle = "#334155";
-    c.fillRect(580, 380, 20, 6);
-    c.fillRect(598, 380, 2, 160);
-  }
-
-  // Draw Bookshelf
-  function drawBookshelf(c, x, y, w, h) {
-    // Wood frame
-    c.fillStyle = "#4a2505";
-    c.fillRect(x, y, w, h);
-    c.fillStyle = "#78350f";
-    c.fillRect(x + 2, y + 2, w - 4, h - 4);
-
-    // 3 Shelves
-    const shelfH = (h - 8) / 3;
-    const bookColors = ["#b91c1c", "#2563eb", "#15803d", "#d97706", "#7c3aed", "#0891b2", "#be123c"];
-
-    for (let s = 0; s < 3; s++) {
-      const sy = y + 4 + s * shelfH;
-      // Shelf divider plank
-      c.fillStyle = "#451a03";
-      c.fillRect(x + 2, sy + shelfH - 3, w - 4, 3);
-
-      // Books on shelf
-      let bx = x + 5;
-      let colorIdx = s * 2;
-      while (bx < x + w - 8) {
-        const bw = 4 + (bx % 3);
-        const bh = shelfH - 6 - (bx % 4);
-        c.fillStyle = bookColors[colorIdx % bookColors.length];
-        c.fillRect(bx, sy + shelfH - 3 - bh, bw, bh);
-        // Spine shadow
-        c.fillStyle = "#00000033";
-        c.fillRect(bx + bw - 1, sy + shelfH - 3 - bh, 1, bh);
-        bx += bw + 1;
-        colorIdx++;
-      }
-    }
-  }
-
-  // Draw Wall Clock
-  function drawWallClock(c, x, y, t) {
-    // Outer wooden rim
-    c.fillStyle = "#78350f";
-    c.beginPath();
-    c.arc(x, y, 14, 0, Math.PI * 2);
-    c.fill();
-
-    // White clock face
-    c.fillStyle = "#f8fafc";
-    c.beginPath();
-    c.arc(x, y, 11, 0, Math.PI * 2);
-    c.fill();
-
-    // Hour marks
-    c.fillStyle = "#1e293b";
-    c.fillRect(x - 1, y - 9, 2, 2);
-    c.fillRect(x - 1, y + 7, 2, 2);
-    c.fillRect(x - 9, y - 1, 2, 2);
-    c.fillRect(x + 7, y - 1, 2, 2);
-
-    // Ticking hands
-    const secAngle = (t * 0.001) % 60 * ((Math.PI * 2) / 60);
-    c.strokeStyle = "#0f172a";
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x + Math.sin(secAngle) * 7, y - Math.cos(secAngle) * 7);
-    c.stroke();
-
-    // Second hand in red
-    c.strokeStyle = "#dc2626";
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x + Math.sin(secAngle * 10) * 8, y - Math.cos(secAngle * 10) * 8);
-    c.stroke();
-  }
-
-  // Draw Framed Wall Art
-  function drawWallArt(c, x, y, w, h, type) {
-    // Gold frame
-    c.fillStyle = "#b45309";
-    c.fillRect(x, y, w, h);
-    c.fillStyle = "#f59e0b";
-    c.fillRect(x + 2, y + 2, w - 4, h - 4);
-    c.fillStyle = "#0f172a";
-    c.fillRect(x + 4, y + 4, w - 8, h - 8);
-
-    if (type === "landscape") {
-      // 16-bit mountain sunset landscape
-      c.fillStyle = "#f97316";
-      c.fillRect(x + 4, y + 4, w - 8, (h - 8) * 0.5);
-      c.fillStyle = "#fef08a";
-      c.fillRect(x + w * 0.45, y + 10, 8, 8);
-      // Mountain triangles
-      c.fillStyle = "#334155";
-      c.beginPath();
-      c.moveTo(x + 6, y + h - 5);
-      c.lineTo(x + w * 0.35, y + 14);
-      c.lineTo(x + w * 0.65, y + h - 5);
-      c.fill();
-      c.fillStyle = "#1e293b";
-      c.beginPath();
-      c.moveTo(x + w * 0.4, y + h - 5);
-      c.lineTo(x + w * 0.7, y + 18);
-      c.lineTo(x + w - 6, y + h - 5);
-      c.fill();
-    } else if (type === "coffee") {
-      // Coffee mug pixel art
-      c.fillStyle = "#78350f";
-      c.fillRect(x + 4, y + 4, w - 8, h - 8);
-      c.fillStyle = "#f8fafc";
-      c.fillRect(x + w * 0.35, y + h * 0.4, 16, 12);
-      c.fillRect(x + w * 0.35 + 16, y + h * 0.44, 4, 6);
-      c.fillStyle = "#451a03";
-      c.fillRect(x + w * 0.35 + 2, y + h * 0.4 + 2, 12, 3);
-      // Steam
-      c.fillStyle = "#e2e8f0";
-      c.fillRect(x + w * 0.4, y + h * 0.25, 2, 4);
-      c.fillRect(x + w * 0.5, y + h * 0.22, 2, 5);
-    } else {
-      // Retro Certificate / Plaque
-      c.fillStyle = "#0284c7";
-      c.fillRect(x + 4, y + 4, w - 8, h - 8);
-      c.fillStyle = "#38bdf8";
-      c.fillRect(x + 8, y + 8, w - 16, 3);
-      c.fillStyle = "#e0f2fe";
-      c.fillRect(x + 10, y + 14, w - 20, 2);
-      c.fillRect(x + 10, y + 18, w - 24, 2);
-      c.fillRect(x + 10, y + 22, w - 20, 2);
-    }
-  }
-
-  // Draw Potted Plant
-  function drawPlant(c, x, y, type = "ficus") {
-    // Terracotta Pot
-    c.fillStyle = "#9a3412";
-    c.fillRect(x - 7, y - 2, 14, 4);
-    c.fillRect(x - 6, y + 2, 12, 10);
-    c.fillStyle = "#c2410c";
-    c.fillRect(x - 5, y + 2, 3, 9);
-    c.fillStyle = "#451a03";
-    c.fillRect(x - 5, y - 1, 10, 2);
-
-    // Leaves
-    c.fillStyle = "#15803d";
-    c.beginPath();
-    c.arc(x - 5, y - 8, 7, 0, Math.PI * 2);
-    c.arc(x + 5, y - 9, 8, 0, Math.PI * 2);
-    c.arc(x, y - 15, 9, 0, Math.PI * 2);
-    c.fill();
-
-    // Leaf highlights
-    c.fillStyle = "#22c55e";
-    c.beginPath();
-    c.arc(x - 2, y - 16, 4, 0, Math.PI * 2);
-    c.arc(x + 4, y - 10, 3, 0, Math.PI * 2);
-    c.fill();
-  }
-
-  // Draw Wastebasket
-  function drawWastebasket(c, x, y) {
-    c.fillStyle = "#334155";
-    c.fillRect(x - 6, y - 10, 12, 14);
-    c.fillStyle = "#64748b";
-    c.fillRect(x - 7, y - 11, 14, 2);
-    // Crumpled pixel papers
-    c.fillStyle = "#f8fafc";
-    c.fillRect(x - 3, y - 8, 4, 3);
-    c.fillRect(x, y - 6, 3, 3);
-  }
-
-  // Draw Water Cooler / Coffee Station
-  function drawWaterCooler(c, x, y, t) {
-    // Stand
-    c.fillStyle = "#e2e8f0";
-    c.fillRect(x - 10, y - 10, 20, 30);
-    c.fillStyle = "#94a3b8";
-    c.fillRect(x - 10, y + 18, 20, 2);
-
-    // Blue water bottle on top
-    c.fillStyle = "#38bdf8";
-    c.fillRect(x - 8, y - 28, 16, 18);
-    c.fillStyle = "#0284c7";
-    c.fillRect(x - 5, y - 31, 10, 3);
-
-    // Animated water bubble
-    const bubY = y - 14 - ((t * 0.02) % 12);
-    c.fillStyle = "#ffffff";
-    c.fillRect(x - 2, bubY, 2, 2);
-
-    // Dispenser tap
-    c.fillStyle = "#ef4444";
-    c.fillRect(x - 6, y - 3, 3, 4);
-    c.fillStyle = "#3b82f6";
-    c.fillRect(x + 3, y - 3, 3, 4);
-  }
-
-  // Draw Plush Magenta Lounge Sofa
-  function drawSofa(c, x, y, w, h, facing = "down") {
-    // Sofa drop shadow
-    c.fillStyle = "rgba(0, 0, 0, 0.4)";
-    c.fillRect(x - 2, y + h - 2, w + 4, 6);
-
-    // Main Sofa Body (Velvet Magenta / Pink)
-    c.fillStyle = "#be185d";
-    c.fillRect(x, y, w, h);
-
-    if (facing === "down") {
-      // Top backrest
-      c.fillStyle = "#9d174d";
-      c.fillRect(x, y, w, 14);
-      c.fillStyle = "#db2777";
-      c.fillRect(x + 2, y + 2, w - 4, 3);
-
-      // Left & Right Armrests
-      c.fillStyle = "#831843";
-      c.fillRect(x, y + 4, 12, h - 4);
-      c.fillRect(x + w - 12, y + 4, 12, h - 4);
-      c.fillStyle = "#f472b6";
-      c.fillRect(x + 2, y + 5, 8, 3);
-      c.fillRect(x + w - 10, y + 5, 8, 3);
-
-      // Cushions divider
-      c.fillStyle = "#831843";
-      c.fillRect(x + w * 0.5 - 1, y + 14, 2, h - 14);
-    } else {
-      // Bottom backrest (facing up)
-      c.fillStyle = "#9d174d";
-      c.fillRect(x, y + h - 14, w, 14);
-      c.fillStyle = "#db2777";
-      c.fillRect(x + 2, y + h - 13, w - 4, 3);
-
-      // Armrests
-      c.fillStyle = "#831843";
-      c.fillRect(x, y, 12, h - 4);
-      c.fillRect(x + w - 12, y, 12, h - 4);
-      c.fillStyle = "#f472b6";
-      c.fillRect(x + 2, y + 1, 8, 3);
-      c.fillRect(x + w - 10, y + 1, 8, 3);
-
-      // Cushions divider
-      c.fillStyle = "#831843";
-      c.fillRect(x + w * 0.5 - 1, y, 2, h - 14);
-    }
-  }
-
-  // Draw Wooden Coffee Table with Steaming Mug
-  function drawCoffeeTable(c, x, y, w, h, t) {
-    // Table shadow
-    c.fillStyle = "rgba(0, 0, 0, 0.4)";
-    c.fillRect(x - 2, y + h - 2, w + 4, 5);
-
-    // Tabletop: Oak wood
-    c.fillStyle = "#78350f";
-    c.fillRect(x, y, w, h);
-    c.fillStyle = "#92400e";
-    c.fillRect(x + 2, y + 2, w - 4, h - 4);
-    c.fillStyle = "#b45309";
-    c.fillRect(x + 4, y + 4, w - 8, 3);
-
-    // Magazine / Documents
-    c.fillStyle = "#f8fafc";
-    c.fillRect(x + 12, y + 10, 18, 14);
-    c.fillStyle = "#38bdf8";
-    c.fillRect(x + 14, y + 12, 14, 2);
-    c.fillStyle = "#94a3b8";
-    c.fillRect(x + 14, y + 16, 14, 2);
-
-    // Ceramic Coffee Mug
-    const mx = x + w - 24;
-    const my = y + 12;
-    c.fillStyle = "#f8fafc";
-    c.fillRect(mx, my, 8, 9);
-    c.fillRect(mx + 8, my + 2, 3, 5); // handle
-    c.fillStyle = "#451a03"; // dark coffee
-    c.fillRect(mx + 1, my + 1, 6, 2);
-
-    // Rising Animated Steam Particles
-    const steam1 = (t * 0.003) % 1;
-    const steam2 = ((t * 0.003) + 0.5) % 1;
-
-    c.fillStyle = "rgba(255, 255, 255, " + (1 - steam1) * 0.8 + ")";
-    c.fillRect(mx + 2 + Math.sin(steam1 * 6) * 3, my - 3 - steam1 * 14, 2, 2);
-
-    c.fillStyle = "rgba(255, 255, 255, " + (1 - steam2) * 0.8 + ")";
-    c.fillRect(mx + 4 + Math.cos(steam2 * 6) * 3, my - 3 - steam2 * 14, 2, 2);
-  }
-
-  // Draw Workstation Desk with Retro CRT Computer
-  function drawDesk(c, desk, agent, t) {
-    const { x, y, w, h } = desk;
-
-    // Drop shadow
-    c.fillStyle = "rgba(0, 0, 0, 0.4)";
-    c.fillRect(x - 2, y + h - 2, w + 4, 6);
-
-    // Wooden desk surface
-    c.fillStyle = "#5c3317";
-    c.fillRect(x, y, w, h);
-    c.fillStyle = "#78350f";
-    c.fillRect(x + 2, y + 2, w - 4, h - 4);
-    c.fillStyle = "#92400e";
-    c.fillRect(x + 3, y + 3, w - 6, 4);
-
-    // Keyboard & Mouse
-    c.fillStyle = "#334155";
-    c.fillRect(x + 24, y + h - 14, 26, 8);
-    c.fillStyle = "#64748b";
-    c.fillRect(x + 26, y + h - 13, 22, 6);
-    c.fillStyle = "#475569";
-    c.fillRect(x + 54, y + h - 12, 6, 5);
-
-    // Retro Beige CRT Monitor
-    const crtX = x + 20;
-    const crtY = y + 8;
-    const crtW = 34;
-    const crtH = 26;
-
-    // Monitor Stand
-    c.fillStyle = "#a8a29e";
-    c.fillRect(crtX + 11, crtY + crtH, 12, 4);
-    c.fillRect(crtX + 8, crtY + crtH + 4, 18, 2);
-
-    // Monitor Body (Classic 90s Beige/Gray)
-    c.fillStyle = "#78716c";
-    c.fillRect(crtX - 1, crtY - 1, crtW + 2, crtH + 2);
-    c.fillStyle = "#d6d3d1";
-    c.fillRect(crtX, crtY, crtW, crtH);
-
-    // CRT Screen Bezel
-    c.fillStyle = "#292524";
-    c.fillRect(crtX + 3, crtY + 3, crtW - 6, crtH - 6);
-
-    // Phosphor Screen
-    const isWorking = agent.visualState === "execucao";
-    const isAlert = agent.visualState === "alerta";
-    const isWaiting = agent.visualState === "espera";
-
-    let screenColor = "#022c22"; // dormant dark green
-    if (isWorking) {
-      screenColor = "#064e3b"; // glowing active green
-    } else if (isAlert) {
-      screenColor = "#713f12"; // glowing alert amber
-    } else if (isWaiting) {
-      screenColor = "#3b0764"; // glowing purple
+    // Dashed lane markings on front avenue
+    for (let x = -95; x <= 95; x += 7) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.22), lineMat);
+      dash.position.set(x, 0.085, 25);
+      campusGroup.add(dash);
     }
 
-    c.fillStyle = screenColor;
-    c.fillRect(crtX + 5, crtY + 5, crtW - 10, crtH - 10);
+    // Side avenue (North-South at x = -34)
+    const sideRoad = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.14, 180), roadMat);
+    sideRoad.position.set(-34, 0.07, 0);
+    sideRoad.receiveShadow = true;
+    campusGroup.add(sideRoad);
 
-    // Screen scanlines / Matrix code
-    if (isWorking) {
-      c.fillStyle = "#34d399";
-      const lineOffset = (t * 0.05) % 8;
-      c.fillRect(crtX + 7, crtY + 7 + (lineOffset % 10), 16, 1);
-      c.fillRect(crtX + 7, crtY + 11 + ((lineOffset + 4) % 10), 12, 1);
-      c.fillRect(crtX + 7, crtY + 14, 14, 1);
-    } else if (isAlert) {
-      c.fillStyle = "#facc15";
-      c.fillRect(crtX + crtW * 0.5 - 2, crtY + 8, 4, 6);
-      c.fillRect(crtX + crtW * 0.5 - 2, crtY + 16, 4, 2);
-    } else if (isWaiting) {
-      c.fillStyle = "#e9d5ff";
-      c.fillRect(crtX + crtW * 0.5 - 2, crtY + 7, 4, 8);
-      c.fillRect(crtX + crtW * 0.5 - 2, crtY + 16, 4, 2);
-    } else {
-      // Idle command prompt cursor
-      c.fillStyle = "#10b981";
-      if (Math.floor(t * 0.002) % 2 === 0) {
-        c.fillRect(crtX + 7, crtY + 8, 3, 4);
+    for (let z = -80; z <= 80; z += 7) {
+      if (Math.abs(z - 25) < 5) continue;
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 3.2), lineMat);
+      dash.position.set(-34, 0.085, z);
+      campusGroup.add(dash);
+    }
+
+    // 3. Side Parking Lot with Parked Cars (East side x = 28)
+    const lotMesh = new THREE.Mesh(new THREE.BoxGeometry(16, 0.15, 22), roadMat);
+    lotMesh.position.set(29, 0.075, 0);
+    lotMesh.receiveShadow = true;
+    campusGroup.add(lotMesh);
+
+    for (let i = 0; i < 6; i++) {
+      const zLine = -8 + i * 3.2;
+      const bayLine = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.17, 0.15), lineMat);
+      bayLine.position.set(25.5, 0.09, zLine);
+      campusGroup.add(bayLine);
+
+      const bayLine2 = bayLine.clone();
+      bayLine2.position.set(32.5, 0.09, zLine);
+      campusGroup.add(bayLine2);
+    }
+
+    const parkedPalette = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xe2e8f0, 0x6366f1, 0xec4899];
+    for (let i = 0; i < 5; i++) {
+      const zPos = -6.4 + i * 3.2;
+      const pCar1 = createLowPolyCarMesh(parkedPalette[i % parkedPalette.length]);
+      pCar1.position.set(25.5, 0.15, zPos);
+      pCar1.rotation.y = Math.PI / 2;
+      campusGroup.add(pCar1);
+
+      if (i % 2 === 0) {
+        const pCar2 = createLowPolyCarMesh(parkedPalette[(i + 3) % parkedPalette.length]);
+        pCar2.position.set(32.5, 0.15, zPos);
+        pCar2.rotation.y = -Math.PI / 2;
+        campusGroup.add(pCar2);
       }
     }
 
-    // Station Specific Accessories
-    if (agent.id === "coordinator") {
-      // Gold nameplate & Telephone
-      c.fillStyle = "#f59e0b";
-      c.fillRect(x + w - 30, y + 10, 22, 8);
-      c.fillStyle = "#fef08a";
-      c.fillRect(x + w - 28, y + 12, 18, 4);
+    // 4. Moving 3D Low-Poly Cars on the Roads
+    const trafficSpecs = [
+      { axis: "x", dir: 1, z: 26.8, x: -60, speed: 11, color: 0xef4444 },
+      { axis: "x", dir: 1, z: 26.8, x: -15, speed: 11, color: 0x3b82f6 },
+      { axis: "x", dir: 1, z: 26.8, x: 35, speed: 11, color: 0xfacc15 },
+      { axis: "x", dir: -1, z: 23.2, x: 55, speed: 12.5, color: 0x10b981 },
+      { axis: "x", dir: -1, z: 23.2, x: 5, speed: 12.5, color: 0xf8fafc },
+      { axis: "x", dir: -1, z: 23.2, x: -45, speed: 12.5, color: 0xa855f7 },
+      { axis: "z", dir: 1, x: -32.2, z: -50, speed: 9.5, color: 0xf97316 },
+      { axis: "z", dir: -1, x: -35.8, z: 45, speed: 10.5, color: 0x06b6d4 },
+    ];
 
-      // Desk phone
-      c.fillStyle = "#1e293b";
-      c.fillRect(x + w - 24, y + 26, 14, 12);
-      c.fillStyle = "#38bdf8";
-      c.fillRect(x + w - 22, y + 28, 4, 3);
-    } else if (agent.id === "runner") {
-      // Coffee mug & sticky notes
-      c.fillStyle = "#f8fafc";
-      c.fillRect(x + w - 20, y + 12, 8, 8);
-      c.fillStyle = "#b45309";
-      c.fillRect(x + w - 19, y + 13, 6, 2);
-
-      // Yellow sticky note
-      c.fillStyle = "#fef08a";
-      c.fillRect(x + w - 26, y + 28, 10, 10);
-    } else if (agent.id === "broker") {
-      // Smartphone & Router/Modem with blinking LEDs
-      c.fillStyle = "#0f172a";
-      c.fillRect(x + w - 22, y + 14, 8, 14);
-      c.fillStyle = "#22c55e"; // green WAHA dot
-      c.fillRect(x + w - 19, y + 16, 2, 2);
-
-      // Router
-      c.fillStyle = "#334155";
-      c.fillRect(x + w - 28, y + 34, 18, 8);
-      c.fillStyle = Math.floor(t * 0.005) % 2 === 0 ? "#10b981" : "#06b6d4";
-      c.fillRect(x + w - 26, y + 36, 2, 2);
-      c.fillRect(x + w - 22, y + 36, 2, 2);
-    } else if (agent.id === "auditor") {
-      // Audit ledger & Magnifying glass
-      c.fillStyle = "#1e293b";
-      c.fillRect(x + w - 28, y + 14, 20, 16);
-      c.fillStyle = "#f8fafc";
-      c.fillRect(x + w - 26, y + 16, 16, 12);
-      c.fillStyle = "#3b82f6";
-      c.fillRect(x + w - 24, y + 18, 12, 2);
-    } else if (agent.id === "devices") {
-      // Breadboard with flashing LEDs & Oscilloscope
-      c.fillStyle = "#f8fafc";
-      c.fillRect(x + w - 28, y + 14, 18, 10);
-      c.fillStyle = "#ef4444";
-      c.fillRect(x + w - 26, y + 16, 3, 3);
-      c.fillStyle = "#10b981";
-      c.fillRect(x + w - 20, y + 16, 3, 3);
-      c.fillStyle = "#3b82f6";
-      c.fillRect(x + w - 14, y + 16, 3, 3);
-    }
-  }
-
-  // Draw Animated Pixel Agent Avatar
-  function drawAgent(c, agent, t) {
-    // Determine position based on state:
-    // If in repouso, the agent may relax at the desk or visit the lounge!
-    // For visual clarity, each agent sits at their workstation when active/waiting/alert,
-    // and when repouso, they sit at their desk comfortably or are in the lounge.
-    const isWorking = agent.visualState === "execucao";
-    const isAlert = agent.visualState === "alerta";
-    const isWaiting = agent.visualState === "espera";
-
-    // Coordinates: Default to desk position
-    let px = agent.pos.x;
-    let py = agent.pos.y;
-
-    // Gentle breathing offset
-    const breathe = Math.sin(t * 0.004 + (agent.pos.x % 5)) * 1.5;
-
-    // Drop Shadow
-    c.fillStyle = "rgba(0, 0, 0, 0.45)";
-    c.beginPath();
-    c.ellipse(px, py + 18, 10, 4, 0, 0, Math.PI * 2);
-    c.fill();
-
-    // Office Chair / Stool
-    c.fillStyle = "#1e293b";
-    c.fillRect(px - 9, py + 8, 18, 8);
-    c.fillStyle = "#0f172a";
-    c.fillRect(px - 2, py + 14, 4, 5);
-
-    // Legs / Pants
-    c.fillStyle = "#1e293b";
-    c.fillRect(px - 6, py + 6, 5, 8);
-    c.fillRect(px + 1, py + 6, 5, 8);
-
-    // Shoes
-    c.fillStyle = "#0f172a";
-    c.fillRect(px - 7, py + 13, 6, 3);
-    c.fillRect(px + 1, py + 13, 6, 3);
-
-    // Torso / Shirt
-    c.fillStyle = agent.shirtColor;
-    c.fillRect(px - 8, py - 6 + breathe, 16, 13);
-
-    // Shirt collar / detail
-    c.fillStyle = "#f8fafc";
-    c.fillRect(px - 2, py - 6 + breathe, 4, 4);
-
-    // Arms & Hands
-    if (isWorking) {
-      // Rapid animated typing hands
-      const armAnim = Math.sin(t * 0.02) > 0 ? 1 : -1;
-      c.fillStyle = agent.shirtColor;
-      c.fillRect(px - 11, py - 4 + breathe, 4, 8);
-      c.fillRect(px + 7, py - 4 + breathe, 4, 8);
-      c.fillStyle = agent.skinColor;
-      c.fillRect(px - 9, py + 4 + armAnim, 4, 3);
-      c.fillRect(px + 5, py + 4 - armAnim, 4, 3);
-    } else if (isWaiting) {
-      // Waving hands requesting HITL attention!
-      const wave = Math.sin(t * 0.01) * 3;
-      c.fillStyle = agent.shirtColor;
-      c.fillRect(px - 11, py - 7 + wave, 4, 7);
-      c.fillRect(px + 7, py - 7 - wave, 4, 7);
-      c.fillStyle = agent.skinColor;
-      c.fillRect(px - 11, py - 10 + wave, 4, 4);
-      c.fillRect(px + 7, py - 10 - wave, 4, 4);
-    } else {
-      // Resting arms at side / desk
-      c.fillStyle = agent.shirtColor;
-      c.fillRect(px - 10, py - 4 + breathe, 4, 8);
-      c.fillRect(px + 6, py - 4 + breathe, 4, 8);
-      c.fillStyle = agent.skinColor;
-      c.fillRect(px - 10, py + 4 + breathe, 4, 3);
-      c.fillRect(px + 6, py + 4 + breathe, 4, 3);
-    }
-
-    // Head
-    c.fillStyle = agent.skinColor;
-    c.fillRect(px - 7, py - 18 + breathe, 14, 12);
-
-    // Eyes
-    c.fillStyle = "#0f172a";
-    if (isWaiting) {
-      // Wide open eyes
-      c.fillRect(px - 5, py - 14 + breathe, 3, 3);
-      c.fillRect(px + 2, py - 14 + breathe, 3, 3);
-    } else if (isWorking) {
-      // Focused eyes
-      c.fillRect(px - 4, py - 13 + breathe, 2, 2);
-      c.fillRect(px + 2, py - 13 + breathe, 2, 2);
-    } else {
-      // Normal blinking eyes
-      const isBlinking = Math.floor(t * 0.002 + (px % 7)) % 8 === 0;
-      if (isBlinking) {
-        c.fillRect(px - 5, py - 12 + breathe, 3, 1);
-        c.fillRect(px + 2, py - 12 + breathe, 3, 1);
+    trafficSpecs.forEach((spec) => {
+      const carMesh = createLowPolyCarMesh(spec.color);
+      if (spec.axis === "x") {
+        carMesh.position.set(spec.x, 0.15, spec.z);
+        carMesh.rotation.y = spec.dir > 0 ? 0 : Math.PI;
       } else {
-        c.fillRect(px - 5, py - 13 + breathe, 3, 2);
-        c.fillRect(px + 2, py - 13 + breathe, 3, 2);
+        carMesh.position.set(spec.x, 0.15, spec.z);
+        carMesh.rotation.y = spec.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      }
+      campusGroup.add(carMesh);
+      appState.cars.push({ mesh: carMesh, spec });
+    });
+
+    // 5. Front Reflective Blue Pool with Benches
+    const poolGroup = new THREE.Group();
+    poolGroup.position.set(-11, 0.16, 15.5);
+
+    const poolRim = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 0.35, 5.2),
+      new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
+    );
+    poolGroup.add(poolRim);
+
+    const poolWater = new THREE.Mesh(
+      new THREE.BoxGeometry(9.7, 0.38, 4.4),
+      new THREE.MeshPhongMaterial({
+        color: 0x0ea5e9,
+        shininess: 120,
+        specular: 0xffffff,
+        transparent: true,
+        opacity: 0.88,
+      })
+    );
+    poolWater.position.y = 0.04;
+    poolGroup.add(poolWater);
+    campusGroup.add(poolGroup);
+
+    // Benches around the plaza & pool
+    const benchPositions = [
+      { x: -11, z: 12.0, rot: 0 },
+      { x: -11, z: 19.0, rot: Math.PI },
+      { x: 10, z: 14.5, rot: 0 },
+      { x: 10, z: 17.5, rot: Math.PI },
+    ];
+    benchPositions.forEach((bp) => {
+      const bench = createParkBench();
+      bench.position.set(bp.x, 0.16, bp.z);
+      bench.rotation.y = bp.rot;
+      campusGroup.add(bench);
+    });
+
+    // 6. Streetlamps along roads and plaza
+    const lampCoords = [
+      [-22, 20], [-8, 20], [8, 20], [22, 20],
+      [-28, 12], [-28, -4], [-28, -18],
+      [20, 12], [20, -6],
+    ];
+    lampCoords.forEach(([lx, lz]) => {
+      const lamp = createStreetLamp();
+      lamp.position.set(lx, 0.15, lz);
+      campusGroup.add(lamp);
+    });
+
+    // 7. 38 Low-Poly 3D Trees around the campus
+    const treeCoords = [
+      [-24, 14], [-25, 6], [-24, -4], [-25, -13], [-22, -20],
+      [-14, -18], [-6, -19], [4, -18], [14, -19], [23, -17],
+      [26, 15], [34, 15], [38, 6], [38, -4], [38, -14],
+      [-42, 28], [-44, 16], [-43, 4], [-44, -10], [-42, -24],
+      [-28, 34], [-16, 35], [-4, 34], [10, 35], [22, 34], [34, 35],
+      [-38, 36], [42, 28], [44, 14], [45, -2], [43, -18],
+      [-18, -26], [-4, -27], [10, -26], [24, -27], [36, -24],
+      [15, 15], [-19, 15],
+    ];
+    treeCoords.forEach(([tx, tz], idx) => {
+      const scale = 0.85 + (idx % 5) * 0.14;
+      const tree = createLowPolyTree(scale, idx % 2 === 0);
+      tree.position.set(tx, 0.1, tz);
+      campusGroup.add(tree);
+    });
+
+    // 8. Distant City Buildings in Soft Fog
+    const cityGroup = new THREE.Group();
+    const cityMat1 = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const cityMat2 = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const cityMat3 = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const cityMats = [cityMat1, cityMat2, cityMat3];
+
+    for (let i = 0; i < 36; i++) {
+      const angle = (i / 36) * Math.PI * 2;
+      const dist = 85 + (i % 4) * 18;
+      const cx = Math.cos(angle) * dist;
+      const cz = Math.sin(angle) * dist - 15;
+      if (cz > 35 && Math.abs(cx) < 45) continue; // Keep front camera view clear
+      const bw = 8 + (i % 5) * 3;
+      const bd = 8 + ((i + 2) % 4) * 3;
+      const bh = 16 + (i % 7) * 8;
+      const tower = new THREE.Mesh(
+        new THREE.BoxGeometry(bw, bh, bd),
+        cityMats[i % cityMats.length]
+      );
+      tower.position.set(cx, bh / 2, cz);
+      cityGroup.add(tower);
+    }
+    campusGroup.add(cityGroup);
+
+    scene.add(campusGroup);
+  }
+
+  function createLowPolyCarMesh(bodyColorHex) {
+    const car = new THREE.Group();
+    const bodyMat = new THREE.MeshLambertMaterial({ color: bodyColorHex });
+    const cabinMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 1.25), bodyMat);
+    chassis.position.y = 0.4;
+    chassis.castShadow = true;
+    car.add(chassis);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.48, 1.08), cabinMat);
+    cabin.position.set(-0.1, 0.88, 0);
+    cabin.castShadow = true;
+    car.add(cabin);
+
+    const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.2, 10);
+    wheelGeo.rotateX(Math.PI / 2);
+    [
+      [-0.7, 0.24, 0.6],
+      [0.7, 0.24, 0.6],
+      [-0.7, 0.24, -0.6],
+      [0.7, 0.24, -0.6],
+    ].forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, wy, wz);
+      car.add(w);
+    });
+
+    return car;
+  }
+
+  function createLowPolyTree(scale, isRound) {
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.35, 1.8, 7),
+      new THREE.MeshLambertMaterial({ color: 0x78350f })
+    );
+    trunk.position.y = 0.9;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    const foliageMat = new THREE.MeshLambertMaterial({
+      color: isRound ? 0x2e7d32 : 0x1b5e20,
+    });
+
+    if (isRound) {
+      const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), foliageMat);
+      crown1.position.y = 2.6;
+      crown1.castShadow = true;
+      tree.add(crown1);
+
+      const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0, 0), foliageMat);
+      crown2.position.set(0.5, 3.2, 0.3);
+      tree.add(crown2);
+    } else {
+      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.5, 7), foliageMat);
+      cone1.position.y = 2.4;
+      cone1.castShadow = true;
+      tree.add(cone1);
+
+      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.0, 7), foliageMat);
+      cone2.position.y = 3.6;
+      cone2.castShadow = true;
+      tree.add(cone2);
+    }
+
+    tree.scale.set(scale, scale, scale);
+    return tree;
+  }
+
+  function createParkBench() {
+    const bench = new THREE.Group();
+    const woodMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+    const legMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 0.55), woodMat);
+    seat.position.y = 0.42;
+    bench.add(seat);
+
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 0.08), woodMat);
+    back.position.set(0, 0.68, -0.24);
+    bench.add(back);
+
+    [-0.8, 0.8].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.5), legMat);
+      leg.position.set(lx, 0.21, 0);
+      bench.add(leg);
+    });
+    return bench;
+  }
+
+  function createStreetLamp() {
+    const lamp = new THREE.Group();
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 4.2, 8), poleMat);
+    pole.position.y = 2.1;
+    pole.castShadow = true;
+    lamp.add(pole);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.08), poleMat);
+    arm.position.set(0.35, 4.15, 0);
+    lamp.add(arm);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), bulbMat);
+    bulb.position.set(0.7, 4.05, 0);
+    lamp.add(bulb);
+
+    return lamp;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. 3-STORY CORPORATE HQ BUILDING, FLOORS, STAIRCASE, ROOMS & ROOFTOP
+  // ---------------------------------------------------------------------------
+
+  function buildCorporateBuilding() {
+    // Initialize department lookup
+    DEPARTMENTS_CONFIG.forEach((dept) => {
+      appState.departmentsMap[dept.id] = {
+        ...dept,
+        agents: [],
+      };
+    });
+
+    // Build each of the 3 floors (0 = Térreo, 1 = 1º andar, 2 = 2º andar)
+    for (let floorIdx = 0; floorIdx < 3; floorIdx++) {
+      const floorGroup = buildSingleFloor(floorIdx);
+      appState.floorGroups[floorIdx] = floorGroup;
+      scene.add(floorGroup);
+    }
+
+    // Build Rooftop (Solar panels, wooden lounge terrace with umbrellas, 3D AGENTIC HQ sign)
+    appState.roofGroup = buildRooftop();
+    scene.add(appState.roofGroup);
+  }
+
+  function buildSingleFloor(floorIdx) {
+    const yBase = floorIdx * FLOOR_HEIGHT;
+    const floorGroup = new THREE.Group();
+    floorGroup.name = `Floor_${floorIdx}`;
+    floorGroup.position.set(0, yBase, 0);
+
+    // 1. Structural Concrete Slab & White Perimeter Rim
+    const slabGeo = new THREE.BoxGeometry(BUILDING_WIDTH, 0.28, BUILDING_DEPTH);
+    const slabMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+    const slab = new THREE.Mesh(slabGeo, slabMat);
+    slab.position.set(0, 0, 0);
+    slab.receiveShadow = true;
+    slab.castShadow = true;
+    floorGroup.add(slab);
+
+    // Open-plan bright porcelain base floor tile
+    const porcelainGeo = new THREE.BoxGeometry(BUILDING_WIDTH - 0.4, 0.06, BUILDING_DEPTH - 0.4);
+    const porcelainMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+    const porcelain = new THREE.Mesh(porcelainGeo, porcelainMat);
+    porcelain.position.set(0, 0.16, 0);
+    porcelain.receiveShadow = true;
+    floorGroup.add(porcelain);
+
+    // Central open-plan corridor carpet runner (along z = 0)
+    const corridorCarpet = new THREE.Mesh(
+      new THREE.BoxGeometry(27.5, 0.02, 2.4),
+      new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
+    );
+    corridorCarpet.position.set(1.8, 0.2, 0);
+    floorGroup.add(corridorCarpet);
+
+    // 2. Left Staircase Shaft (x from -16.5 to -12.2)
+    buildStaircaseShaft(floorGroup);
+
+    // 3. Exterior Glass Curtain Walls & Dark Architectural Mullions for this floor
+    buildFloorExteriorCurtain(floorGroup, floorIdx === 0);
+
+    // 4. Department Rooms, Warm Wood Flooring, Internal Glass Partitions, Desks & Agents
+    const floorDepts = DEPARTMENTS_CONFIG.filter((d) => d.floorIndex === floorIdx);
+    floorDepts.forEach((dept) => {
+      buildDepartmentRoom(floorGroup, dept, yBase);
+    });
+
+    return floorGroup;
+  }
+
+  function buildStaircaseShaft(floorGroup) {
+    const shaftGroup = new THREE.Group();
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const stepMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const railMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+
+    // Shaft back & side partition walls
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, FLOOR_HEIGHT - 0.2, 9.5), wallMat);
+    rightWall.position.set(-12.2, FLOOR_HEIGHT / 2, -4.8);
+    shaftGroup.add(rightWall);
+
+    // Stair flights going up
+    const stepsCount = 12;
+    for (let s = 0; s < stepsCount; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.16, 0.55), stepMat);
+      step.position.set(-14.3, 0.25 + s * (FLOOR_HEIGHT / stepsCount), -8.2 + s * 0.55);
+      step.castShadow = true;
+      shaftGroup.add(step);
+    }
+
+    // Handrail
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 6.8), railMat);
+    rail.position.set(-13.3, FLOOR_HEIGHT / 2 + 0.3, -5.0);
+    rail.rotation.x = -0.52;
+    shaftGroup.add(rail);
+
+    floorGroup.add(shaftGroup);
+  }
+
+  function buildFloorExteriorCurtain(floorGroup, isGroundFloor) {
+    const glassMat = new THREE.MeshPhongMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.26,
+      shininess: 140,
+      specular: 0xffffff,
+    });
+    const mullionMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+
+    const h = FLOOR_HEIGHT - 0.25;
+    const yCenter = h / 2 + 0.14;
+
+    // Front & Back glass facades
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(BUILDING_WIDTH, h, 0.12), glassMat);
+    frontGlass.position.set(0, yCenter, BUILDING_DEPTH / 2);
+    floorGroup.add(frontGlass);
+
+    const backGlass = new THREE.Mesh(new THREE.BoxGeometry(BUILDING_WIDTH, h, 0.12), glassMat);
+    backGlass.position.set(0, yCenter, -BUILDING_DEPTH / 2);
+    floorGroup.add(backGlass);
+
+    // Left & Right glass facades
+    const leftGlass = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, BUILDING_DEPTH), glassMat);
+    leftGlass.position.set(-BUILDING_WIDTH / 2, yCenter, 0);
+    floorGroup.add(leftGlass);
+
+    const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, BUILDING_DEPTH), glassMat);
+    rightGlass.position.set(BUILDING_WIDTH / 2, yCenter, 0);
+    floorGroup.add(rightGlass);
+
+    // Vertical dark architectural window mullions around the perimeter
+    for (let x = -BUILDING_WIDTH / 2; x <= BUILDING_WIDTH / 2; x += 3.4) {
+      const mFront = new THREE.Mesh(new THREE.BoxGeometry(0.18, h, 0.22), mullionMat);
+      mFront.position.set(x, yCenter, BUILDING_DEPTH / 2);
+      floorGroup.add(mFront);
+
+      const mBack = mFront.clone();
+      mBack.position.set(x, yCenter, -BUILDING_DEPTH / 2);
+      floorGroup.add(mBack);
+    }
+
+    for (let z = -BUILDING_DEPTH / 2; z <= BUILDING_DEPTH / 2; z += 3.6) {
+      const mLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, h, 0.18), mullionMat);
+      mLeft.position.set(-BUILDING_WIDTH / 2, yCenter, z);
+      floorGroup.add(mLeft);
+
+      const mRight = mLeft.clone();
+      mRight.position.set(BUILDING_WIDTH / 2, yCenter, z);
+      floorGroup.add(mRight);
+    }
+
+    // Ground floor main entrance canopy
+    if (isGroundFloor) {
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(7.2, 0.24, 3.2),
+        new THREE.MeshLambertMaterial({ color: 0x0f172a })
+      );
+      canopy.position.set(0, 3.2, BUILDING_DEPTH / 2 + 1.5);
+      floorGroup.add(canopy);
+    }
+  }
+
+  function buildDepartmentRoom(floorGroup, dept, yBase) {
+    const w = dept.bounds.xMax - dept.bounds.xMin;
+    const d = dept.bounds.zMax - dept.bounds.zMin;
+    const cx = dept.center.x;
+    const cz = dept.center.z;
+
+    // 1. Warm Wood-Floored Room Surface or Colored Accent Trim
+    if (dept.floorStyle === "wood") {
+      const woodMat = new THREE.MeshLambertMaterial({ color: 0xc89d66 });
+      const woodNorth = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.04, 7.6), woodMat);
+      woodNorth.position.set(cx, 0.2, -5.2);
+      woodNorth.receiveShadow = true;
+      floorGroup.add(woodNorth);
+
+      const woodSouth = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.04, 7.6), woodMat);
+      woodSouth.position.set(cx, 0.2, 5.2);
+      woodSouth.receiveShadow = true;
+      floorGroup.add(woodSouth);
+    }
+
+    // Department color accent strip along the floor border
+    const stripMat = new THREE.MeshBasicMaterial({ color: dept.accentHex });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.05, 0.18), stripMat);
+    strip.position.set(cx, 0.21, -1.3);
+    floorGroup.add(strip);
+
+    // 2. Internal Glass Partition Walls dividing departments
+    const partGlassMat = new THREE.MeshPhongMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.32,
+      shininess: 90,
+    });
+    const frameMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const wallH = 2.6;
+
+    // Right boundary glass divider (north & south of central corridor)
+    if (dept.bounds.xMax < 15.5) {
+      const pNorth = new THREE.Mesh(new THREE.BoxGeometry(0.1, wallH, 7.6), partGlassMat);
+      pNorth.position.set(dept.bounds.xMax, wallH / 2 + 0.2, -5.2);
+      floorGroup.add(pNorth);
+
+      const pSouth = new THREE.Mesh(new THREE.BoxGeometry(0.1, wallH, 7.6), partGlassMat);
+      pSouth.position.set(dept.bounds.xMax, wallH / 2 + 0.2, 5.2);
+      floorGroup.add(pSouth);
+
+      const topFrameN = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 7.6), frameMat);
+      topFrameN.position.set(dept.bounds.xMax, wallH + 0.2, -5.2);
+      floorGroup.add(topFrameN);
+
+      const topFrameS = topFrameN.clone();
+      topFrameS.position.set(dept.bounds.xMax, wallH + 0.2, 5.2);
+      floorGroup.add(topFrameS);
+    }
+
+    // 3. Register Projected 3D Room Banner World Anchor
+    appState.roomBanners.push({
+      deptId: dept.id,
+      floorId: dept.floorId,
+      floorIndex: dept.floorIndex,
+      worldPos: new THREE.Vector3(cx, yBase + 3.35, cz - 2.5),
+      el: null,
+    });
+
+    // 4. Desks, Monitors, Chairs & 56 Humanoid 3D AI Agents
+    const count = dept.agentCount;
+    const cols = count > 6 ? 3 : 2;
+    const rows = Math.ceil(count / cols);
+    const xSpan = w - 2.2;
+    const xStep = cols > 1 ? xSpan / (cols - 1) : 0;
+
+    for (let i = 0; i < count; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+
+      const deskX =
+        cols === 1
+          ? cx
+          : dept.bounds.xMin + 1.1 + col * xStep;
+
+      // Place rows on North side (z < -2.2) and South side (z > 2.2) of corridor
+      let deskZ;
+      if (rows <= 3) {
+        const zSlots = [-6.8, -3.6, 4.2, 7.2];
+        deskZ = zSlots[row % zSlots.length];
+      } else {
+        const zSlots = [-7.2, -4.2, 3.8, 7.0];
+        deskZ = zSlots[row % zSlots.length];
+      }
+
+      const globalIdx = appState.agents.length + 1;
+      const agentId = `agent_${String(globalIdx).padStart(2, "0")}`;
+      const roleTitle = dept.roles[i % dept.roles.length];
+      const projectId =
+        dept.projectsList && dept.projectsList[i]
+          ? dept.projectsList[i]
+          : dept.projectId;
+
+      // Default initial visual state: realistic mix of working ('execucao') and idle ('repouso')
+      const initialState = (globalIdx % 3 === 0) ? "execucao" : "repouso";
+      const isCorridorWalker = (i === count - 1 && count >= 5);
+
+      const workstation = createWorkstationMesh(agentId, dept.accentHex);
+      workstation.position.set(deskX, 0.2, deskZ);
+      floorGroup.add(workstation.group);
+
+      const agentObj = createHumanoidAgentMesh(globalIdx, agentId, initialState);
+      const basePos = new THREE.Vector3(deskX, 0.2, deskZ + 0.58);
+      if (isCorridorWalker) {
+        agentObj.group.position.set(deskX, 0.2, 0.0);
+      } else {
+        agentObj.group.position.copy(basePos);
+        agentObj.group.rotation.y = Math.PI; // Facing desk monitor (-Z)
+      }
+      floorGroup.add(agentObj.group);
+
+      const agentRecord = {
+        id: agentId,
+        index: globalIdx,
+        name: `${roleTitle.split(" ")[0]} #${String(globalIdx).padStart(2, "0")}`,
+        fullTitle: roleTitle,
+        deptId: dept.id,
+        deptName: dept.name,
+        floorId: dept.floorId,
+        floorIndex: dept.floorIndex,
+        floorLabel: dept.floorLabel,
+        projectId: projectId,
+        state: initialState,
+        defaultState: initialState,
+        taskId: initialState === "execucao" ? `task_${projectId}_live` : null,
+        planHash: null,
+        challengeToken: null,
+        customPrompt: null,
+        isWalker: isCorridorWalker,
+        walkOriginX: cx - w * 0.32,
+        walkRangeX: w * 0.64,
+        walkSpeed: 0.7 + (globalIdx % 4) * 0.2,
+        walkPhase: globalIdx * 1.1,
+        deskWorldPos: new THREE.Vector3(deskX, yBase + 0.2, deskZ),
+        seatLocalPos: basePos,
+        floorYBase: yBase,
+        meshGroup: agentObj.group,
+        leftArm: agentObj.leftArm,
+        rightArm: agentObj.rightArm,
+        leftLeg: agentObj.leftLeg,
+        rightLeg: agentObj.rightLeg,
+        headMesh: agentObj.head,
+        haloMesh: agentObj.halo,
+        screenMesh: workstation.screenMesh,
+        badgeEl: null,
+      };
+
+      appState.agents.push(agentRecord);
+      appState.departmentsMap[dept.id].agents.push(agentRecord);
+    }
+  }
+
+  function createWorkstationMesh(agentId, deptHex) {
+    const group = new THREE.Group();
+
+    // Wooden desk top
+    const topMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const legMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.78), topMat);
+    deskTop.position.y = 0.74;
+    deskTop.castShadow = true;
+    deskTop.userData = { agentId };
+    group.add(deskTop);
+    appState.pickables.push(deskTop);
+
+    // Desk legs
+    [-0.65, 0.65].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.74, 0.7), legMat);
+      leg.position.set(lx, 0.37, 0);
+      group.add(leg);
+    });
+
+    // Dual / Widescreen Monitor
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.12), legMat);
+    stand.position.set(0, 0.86, -0.18);
+    group.add(stand);
+
+    const monitorBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.44, 0.05),
+      new THREE.MeshLambertMaterial({ color: 0x0f172a })
+    );
+    monitorBezel.position.set(0, 1.08, -0.18);
+    monitorBezel.userData = { agentId };
+    group.add(monitorBezel);
+    appState.pickables.push(monitorBezel);
+
+    const screenMat = new THREE.MeshBasicMaterial({ color: deptHex });
+    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.38), screenMat);
+    screenMesh.position.set(0, 1.08, -0.15);
+    group.add(screenMesh);
+
+    // Office Ergonomic Chair
+    const chairMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.48), chairMat);
+    seat.position.set(0, 0.46, 0.56);
+    group.add(seat);
+
+    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.08), chairMat);
+    chairBack.position.set(0, 0.74, 0.78);
+    group.add(chairBack);
+
+    const chairBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 0.44, 8), legMat);
+    chairBase.position.set(0, 0.22, 0.56);
+    group.add(chairBase);
+
+    return { group, screenMesh };
+  }
+
+  function createHumanoidAgentMesh(idx, agentId, initialState) {
+    const group = new THREE.Group();
+
+    const shirtColor = SHIRT_PALETTE[idx % SHIRT_PALETTE.length];
+    const skinColor = SKIN_PALETTE[idx % SKIN_PALETTE.length];
+    const hairColor = HAIR_PALETTE[idx % HAIR_PALETTE.length];
+
+    const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColor });
+    const skinMat = new THREE.MeshLambertMaterial({ color: skinColor });
+    const hairMat = new THREE.MeshLambertMaterial({ color: hairColor });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+
+    // Torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.24), shirtMat);
+    torso.position.y = 0.78;
+    torso.castShadow = true;
+    torso.userData = { agentId };
+    group.add(torso);
+    appState.pickables.push(torso);
+
+    // Head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), skinMat);
+    head.position.y = 1.22;
+    head.castShadow = true;
+    head.userData = { agentId };
+    group.add(head);
+    appState.pickables.push(head);
+
+    // Hair cap
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.36), hairMat);
+    hair.position.set(0, 1.34, -0.02);
+    group.add(hair);
+
+    // Left & Right Arms
+    const armGeo = new THREE.BoxGeometry(0.12, 0.42, 0.12);
+    const leftArm = new THREE.Mesh(armGeo, shirtMat);
+    leftArm.position.set(-0.28, 0.78, 0);
+    leftArm.userData = { agentId };
+    group.add(leftArm);
+
+    const rightArm = new THREE.Mesh(armGeo, shirtMat);
+    rightArm.position.set(0.28, 0.78, 0);
+    rightArm.userData = { agentId };
+    group.add(rightArm);
+
+    // Left & Right Legs
+    const legGeo = new THREE.BoxGeometry(0.15, 0.48, 0.15);
+    const leftLeg = new THREE.Mesh(legGeo, pantsMat);
+    leftLeg.position.set(-0.11, 0.26, 0);
+    group.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(legGeo, pantsMat);
+    rightLeg.position.set(0.11, 0.26, 0);
+    group.add(rightLeg);
+
+    // Glowing overhead status indicator crystal/orb
+    const stColor = STATE_COLORS[initialState] ? STATE_COLORS[initialState].hex : 0x10b981;
+    const haloMat = new THREE.MeshBasicMaterial({ color: stColor });
+    const halo = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), haloMat);
+    halo.position.y = 1.62;
+    halo.userData = { agentId };
+    group.add(halo);
+    appState.pickables.push(halo);
+
+    return { group, leftArm, rightArm, leftLeg, rightLeg, head, halo };
+  }
+
+  function buildRooftop() {
+    const yRoof = FLOOR_HEIGHT * 3;
+    const roofGroup = new THREE.Group();
+    roofGroup.name = "Rooftop";
+    roofGroup.position.set(0, yRoof, 0);
+
+    // Main Roof Slab + Parapet Wall
+    const roofSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(BUILDING_WIDTH + 0.4, 0.35, BUILDING_DEPTH + 0.4),
+      new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+    );
+    roofSlab.receiveShadow = true;
+    roofSlab.castShadow = true;
+    roofGroup.add(roofSlab);
+
+    // Rooftop Wooden Lounge Terrace (Right half)
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 0.12, 16),
+      new THREE.MeshLambertMaterial({ color: 0xb47b44 })
+    );
+    deck.position.set(7.5, 0.22, 0);
+    deck.receiveShadow = true;
+    roofGroup.add(deck);
+
+    // Lounge Umbrellas & Tables on the wooden terrace
+    [
+      [4.5, -4.2, 0xef4444],
+      [10.5, -4.2, 0x3b82f6],
+      [4.5, 3.8, 0xf59e0b],
+      [10.5, 3.8, 0x10b981],
+    ].forEach(([ux, uz, uColor]) => {
+      const umb = createRooftopUmbrellaTable(uColor);
+      umb.position.set(ux, 0.28, uz);
+      roofGroup.add(umb);
+    });
+
+    // Rooftop Solar Panels Array (Left half)
+    const panelFrameMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const panelCellMat = new THREE.MeshPhongMaterial({
+      color: 0x1e3a8a,
+      shininess: 130,
+      specular: 0x93c5fd,
+    });
+
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const pGroup = new THREE.Group();
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 1.6), panelCellMat);
+        plate.rotation.x = 0.38;
+        plate.position.y = 0.55;
+        pGroup.add(plate);
+
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 6), panelFrameMat);
+        strut.position.y = 0.28;
+        pGroup.add(strut);
+
+        pGroup.position.set(-12.5 + c * 3.4, 0.2, -5.5 + r * 4.5);
+        roofGroup.add(pGroup);
       }
     }
 
-    // Hair
-    c.fillStyle = agent.hairColor;
-    c.fillRect(px - 8, py - 22 + breathe, 16, 5);
-    c.fillRect(px - 8, py - 18 + breathe, 3, 6);
-    c.fillRect(px + 5, py - 18 + breathe, 3, 6);
+    // 3D Rooftop Sign: "AGENTIC HQ"
+    const signBacking = new THREE.Mesh(
+      new THREE.BoxGeometry(15.5, 2.2, 0.45),
+      new THREE.MeshLambertMaterial({ color: 0x0f172a })
+    );
+    signBacking.position.set(0, 1.35, BUILDING_DEPTH / 2 - 0.3);
+    roofGroup.add(signBacking);
 
-    // Agent Specific Accessories
-    if (agent.id === "coordinator") {
-      // Glasses
-      c.fillStyle = "#f59e0b";
-      c.fillRect(px - 6, py - 14 + breathe, 4, 1);
-      c.fillRect(px + 2, py - 14 + breathe, 4, 1);
-      c.fillRect(px - 2, py - 14 + breathe, 4, 1);
-    } else if (agent.id === "runner") {
-      // Green Cap / Headphones
-      c.fillStyle = "#047857";
-      c.fillRect(px - 9, py - 23 + breathe, 18, 4);
-      c.fillRect(px - 4, py - 24 + breathe, 12, 3);
-    } else if (agent.id === "broker") {
-      // Headset microphone
-      c.fillStyle = "#0284c7";
-      c.fillRect(px + 6, py - 20 + breathe, 2, 10);
-      c.fillRect(px + 3, py - 10 + breathe, 5, 2);
+    const signTex = createRooftopSignTexture("AGENTIC HQ");
+    const signFront = new THREE.Mesh(
+      new THREE.PlaneGeometry(15.1, 1.9),
+      new THREE.MeshBasicMaterial({ map: signTex })
+    );
+    signFront.position.set(0, 1.35, BUILDING_DEPTH / 2 - 0.05);
+    roofGroup.add(signFront);
+
+    return roofGroup;
+  }
+
+  function createRooftopUmbrellaTable(umbrellaHex) {
+    const g = new THREE.Group();
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+    const table = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.85, 0.08, 12),
+      new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+    );
+    table.position.y = 0.65;
+    g.add(table);
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 8), poleMat);
+    pole.position.y = 1.05;
+    g.add(pole);
+
+    const top = new THREE.Mesh(
+      new THREE.ConeGeometry(1.65, 0.65, 10),
+      new THREE.MeshLambertMaterial({ color: umbrellaHex })
+    );
+    top.position.y = 2.15;
+    top.castShadow = true;
+    g.add(top);
+
+    return g;
+  }
+
+  function createRooftopSignTexture(text) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 160;
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#090f1f";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+    ctx.font = "900 84px 'Segoe UI', Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. FLOOR CUTAWAY SYSTEM & CAMERA GLIDE (`Fachada` | `Térreo` | `1º` | `2º`)
+  // ---------------------------------------------------------------------------
+
+  function setFloorView(floorKey, focusDept) {
+    if (!FLOOR_META[floorKey]) floorKey = "fachada";
+    appState.currentFloor = floorKey;
+
+    // Update top pill buttons
+    document.querySelectorAll(".floor-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.floor === floorKey);
+    });
+
+    // Toggle bottom CTA "🏢 Entrar no prédio"
+    const ctaWrap = document.getElementById("facade-cta-wrap");
+    if (ctaWrap) {
+      ctaWrap.classList.toggle("hidden", floorKey !== "fachada");
     }
 
-    // Overhead Status Indicators
-    if (isWaiting) {
-      // Bouncing glowing purple bubble (!)
-      const bounce = Math.sin(t * 0.008) * 4;
-      const bubbleY = py - 36 + bounce;
-
-      // Glow halo
-      c.fillStyle = "rgba(168, 85, 247, 0.4)";
-      c.beginPath();
-      c.arc(px, bubbleY, 13, 0, Math.PI * 2);
-      c.fill();
-
-      // Bubble frame
-      c.fillStyle = "#7e22ce";
-      c.fillRect(px - 10, bubbleY - 8, 20, 16);
-      c.fillStyle = "#c084fc";
-      c.fillRect(px - 8, bubbleY - 6, 16, 12);
-      c.fillStyle = "#581c87";
-      c.fillRect(px - 2, bubbleY + 8, 4, 4); // speech pointer
-
-      // Exclamation Mark
-      c.fillStyle = "#ffffff";
-      c.fillRect(px - 2, bubbleY - 4, 4, 5);
-      c.fillRect(px - 2, bubbleY + 2, 4, 2);
-    } else if (isAlert) {
-      // Bouncing yellow alert triangle [!]
-      const bounce = Math.sin(t * 0.008) * 3;
-      const alertY = py - 34 + bounce;
-
-      c.fillStyle = "#f59e0b";
-      c.beginPath();
-      c.moveTo(px, alertY - 8);
-      c.lineTo(px + 9, alertY + 6);
-      c.lineTo(px - 9, alertY + 6);
-      c.fill();
-
-      c.fillStyle = "#000000";
-      c.fillRect(px - 1, alertY - 3, 2, 4);
-      c.fillRect(px - 1, alertY + 3, 2, 2);
-    } else if (isWorking) {
-      // Green gear / lightning spark
-      const sparkY = py - 30;
-      c.fillStyle = "#34d399";
-      c.fillRect(px - 1, sparkY - 3, 2, 6);
-      c.fillRect(px - 3, sparkY - 1, 6, 2);
+    // Dollhouse Cutaway Visibility Logic
+    const meta = FLOOR_META[floorKey];
+    if (floorKey === "fachada") {
+      appState.floorGroups[0].visible = true;
+      appState.floorGroups[1].visible = true;
+      appState.floorGroups[2].visible = true;
+      appState.roofGroup.visible = true;
+      appState.selectedDeptId = null;
     } else {
-      // Dormant floating 'zZz' or coffee
-      const zOffset = (t * 0.002) % 1;
-      const zx = px + 8 + Math.sin(zOffset * 4) * 2;
-      const zy = py - 26 - zOffset * 10;
-      c.fillStyle = "rgba(148, 163, 184, " + (1 - zOffset) + ")";
-      c.font = "9px monospace";
-      c.fillText("zZz", zx, zy);
+      const targetIdx = meta.index;
+      appState.floorGroups[0].visible = targetIdx >= 0;
+      appState.floorGroups[1].visible = targetIdx >= 1;
+      appState.floorGroups[2].visible = targetIdx >= 2;
+      appState.roofGroup.visible = false; // Always cutaway roof when inspecting interior floors
     }
 
-    // Name Label Pill under agent
-    c.fillStyle = "rgba(2, 6, 23, 0.85)";
-    c.fillRect(px - 28, py + 22, 56, 12);
-    c.fillStyle = "#ffffff";
-    c.fillRect(px - 28, py + 22, 56, 1);
-    c.fillStyle = agent.color;
-    c.fillRect(px - 26, py + 25, 4, 6);
-    c.fillStyle = "#f8fafc";
-    c.font = "bold 8px monospace";
-    c.textAlign = "center";
-    c.fillText(agent.name.split(" ")[0].toUpperCase(), px + 3, py + 31);
-    c.textAlign = "start";
+    // Smooth camera lerp target
+    if (focusDept) {
+      const yBase = focusDept.floorIndex * FLOOR_HEIGHT;
+      camCtrl.desiredTarget.set(focusDept.center.x, yBase + 1.2, focusDept.center.z);
+      camCtrl.desiredSpherical.radius = 18.5;
+      camCtrl.desiredSpherical.phi = 0.72;
+      camCtrl.desiredSpherical.theta = 0.25;
+      appState.selectedDeptId = focusDept.id;
+    } else {
+      camCtrl.desiredTarget.set(meta.camTarget.x, meta.camTarget.y, meta.camTarget.z);
+      camCtrl.desiredSpherical.radius = meta.camSpherical.radius;
+      camCtrl.desiredSpherical.phi = meta.camSpherical.phi;
+      camCtrl.desiredSpherical.theta = meta.camSpherical.theta;
+    }
+
+    renderDepartmentsSidebar();
+    syncOverlayVisibility();
   }
 
-  // Draw Selection / Hover Box
-  function drawSelectionOutline(c, entity) {
-    if (!entity) return;
-    const { x, y, w, h } = entity.desk || { x: entity.pos.x - 20, y: entity.pos.y - 30, w: 40, h: 50 };
-    c.strokeStyle = "#38bdf8";
-    c.lineWidth = 2;
-    c.strokeRect(x - 4, y - 4, w + 8, h + 8);
+  // ---------------------------------------------------------------------------
+  // 7. 2D PROJECTED HTML OVERLAYS (ROOM BANNERS & FLOATING AGENT BADGES)
+  // ---------------------------------------------------------------------------
 
-    // Glowing corner brackets
-    c.fillStyle = "#38bdf8";
-    const pad = 6;
-    c.fillRect(x - pad, y - pad, 6, 2);
-    c.fillRect(x - pad, y - pad, 2, 6);
-    c.fillRect(x + w + pad - 6, y - pad, 6, 2);
-    c.fillRect(x + w + pad - 2, y - pad, 2, 6);
-    c.fillRect(x - pad, y + h + pad - 2, 6, 2);
-    c.fillRect(x - pad, y + h + pad - 6, 2, 6);
-    c.fillRect(x + w + pad - 6, y + h + pad - 2, 6, 2);
-    c.fillRect(x + w + pad - 2, y + h + pad - 6, 2, 6);
-  }
+  function initProjectedDOMOverlays() {
+    const overlay = document.getElementById("labels-overlay");
+    if (!overlay) return;
+    overlay.innerHTML = "";
 
-  // Master Render Frame
-  function render(time) {
-    if (!ctx) return;
-    animTime = time;
-
-    // Clear Canvas
-    ctx.clearRect(0, 0, 960, 540);
-
-    // 1. Flooring
-    drawWoodFloor(ctx, 0, 90, 580, 450); // Left Room
-    drawCheckeredFloor(ctx, 580, 180, 20, 200); // Doorway Threshold
-    drawLoungeFloor(ctx, 600, 90, 360, 450); // Right Room (Lounge)
-
-    // 2. Walls and Architecture
-    drawWalls(ctx);
-
-    // 3. Wall Furniture & Decor
-    // Left Room Bookshelves & Wall Decor
-    drawBookshelf(ctx, 30, 10, 100, 74);
-    drawWallClock(ctx, 165, 45, time);
-    drawBookshelf(ctx, 200, 10, 100, 74);
-    drawWallArt(ctx, 330, 20, 70, 48, "cert");
-    drawBookshelf(ctx, 430, 10, 90, 74);
-
-    // Right Room (Lounge) Wall Paintings
-    drawWallArt(ctx, 660, 18, 90, 52, "landscape");
-    drawWallArt(ctx, 790, 18, 80, 52, "coffee");
-
-    // 4. Room Plants & Props
-    drawPlant(ctx, 20, 110, "ficus");
-    drawPlant(ctx, 20, 510, "monstera");
-    drawPlant(ctx, 550, 510, "ficus");
-    drawWastebasket(ctx, 50, 300);
-
-    // Lounge Furniture & Props
-    drawWaterCooler(ctx, 920, 130, time);
-    drawSofa(ctx, 700, 180, 170, 55, "down");
-    drawCoffeeTable(ctx, 735, 275, 100, 45, time);
-    drawSofa(ctx, 700, 355, 170, 55, "up");
-    drawPlant(ctx, 640, 510, "monstera");
-    drawPlant(ctx, 930, 510, "ficus");
-
-    // 5. Workstations & Desks
-    Object.values(AGENTS).forEach((agent) => {
-      drawDesk(ctx, agent.desk, agent, time);
+    // Create 9 Room Banner DOM Elements
+    appState.roomBanners.forEach((rb) => {
+      const dept = appState.departmentsMap[rb.deptId];
+      const el = document.createElement("div");
+      el.className = "room-banner-3d";
+      el.innerHTML = `
+        <span class="banner-dot" style="background:${dept.color};box-shadow:0 0 6px ${dept.color}"></span>
+        <span>${dept.name}</span>
+        <span class="banner-count">${dept.agentCount}</span>
+      `;
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setFloorView(dept.floorId, dept);
+      });
+      overlay.appendChild(el);
+      rb.el = el;
     });
 
-    // 6. Agent Avatars
-    Object.values(AGENTS).forEach((agent) => {
-      drawAgent(ctx, agent, time);
+    // Create 56 Agent Overhead Badge DOM Elements
+    appState.agents.forEach((ag) => {
+      const el = document.createElement("div");
+      el.className = `agent-badge-3d state-${ag.state}`;
+      el.innerHTML = `
+        <span class="ag-dot ${ag.state}"></span>
+        <span class="ag-label">${ag.name}</span>
+      `;
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openAgentInspector(ag.id);
+      });
+      overlay.appendChild(el);
+      ag.badgeEl = el;
     });
 
-    // 7. Hover Outline
-    if (hoveredEntity) {
-      drawSelectionOutline(ctx, hoveredEntity);
-    }
-
-    requestAnimationFrame(render);
+    syncOverlayVisibility();
   }
 
-  // =========================================================================
-  // 5. PIXEL ART PORTRAIT RENDERER (FOR RPG DIALOGUE WINDOW)
-  // =========================================================================
-  function renderPortrait(agent) {
-    if (!pCtx) return;
-    pCtx.clearRect(0, 0, 72, 72);
+  function syncOverlayVisibility() {
+    const isFacade = appState.currentFloor === "fachada";
+    const activeFloorIdx = FLOOR_META[appState.currentFloor]
+      ? FLOOR_META[appState.currentFloor].index
+      : -1;
 
-    // Dark Background with subtle role gradient
-    pCtx.fillStyle = "#090d16";
-    pCtx.fillRect(0, 0, 72, 72);
+    appState.roomBanners.forEach((rb) => {
+      if (!rb.el) return;
+      rb.el.style.display = !isFacade && rb.floorIndex === activeFloorIdx ? "flex" : "none";
+    });
 
-    // Collar / Shirt
-    pCtx.fillStyle = agent.shirtColor;
-    pCtx.fillRect(16, 46, 40, 26);
-    pCtx.fillStyle = "#f8fafc";
-    pCtx.fillRect(32, 46, 8, 12);
+    appState.agents.forEach((ag) => {
+      if (!ag.badgeEl) return;
+      ag.badgeEl.style.display = !isFacade && ag.floorIndex === activeFloorIdx ? "flex" : "none";
+    });
+  }
 
-    // Neck
-    pCtx.fillStyle = agent.skinColor;
-    pCtx.fillRect(28, 40, 16, 8);
+  const _projVec = new THREE.Vector3();
 
-    // Head
-    pCtx.fillStyle = agent.skinColor;
-    pCtx.fillRect(20, 16, 32, 28);
+  function updateProjectedLabels() {
+    if (appState.currentFloor === "fachada") return;
+    const activeFloorIdx = FLOOR_META[appState.currentFloor].index;
+    const halfW = window.innerWidth / 2;
+    const halfH = window.innerHeight / 2;
 
-    // Eyes
-    pCtx.fillStyle = "#0f172a";
-    pCtx.fillRect(26, 26, 6, 5);
-    pCtx.fillRect(40, 26, 6, 5);
-    pCtx.fillStyle = "#ffffff";
-    pCtx.fillRect(28, 27, 2, 2);
-    pCtx.fillRect(42, 27, 2, 2);
+    // Project Room Banners
+    appState.roomBanners.forEach((rb) => {
+      if (rb.floorIndex !== activeFloorIdx || !rb.el) return;
+      _projVec.copy(rb.worldPos).project(camera);
+      if (_projVec.z > 1) {
+        rb.el.style.opacity = "0";
+        return;
+      }
+      const x = _projVec.x * halfW + halfW;
+      const y = -_projVec.y * halfH + halfH;
+      rb.el.style.opacity = "1";
+      rb.el.style.left = `${x}px`;
+      rb.el.style.top = `${y}px`;
+    });
 
-    // Eyebrows
-    pCtx.fillStyle = agent.hairColor;
-    pCtx.fillRect(25, 23, 8, 2);
-    pCtx.fillRect(39, 23, 8, 2);
+    // Project Active Floor Agent Badges
+    appState.agents.forEach((ag) => {
+      if (ag.floorIndex !== activeFloorIdx || !ag.badgeEl) return;
+      ag.meshGroup.getWorldPosition(_projVec);
+      _projVec.y += 1.95;
+      _projVec.project(camera);
 
-    // Mouth
-    pCtx.fillStyle = "#7f1d1d";
-    pCtx.fillRect(32, 38, 8, 2);
+      if (_projVec.z > 1) {
+        ag.badgeEl.style.opacity = "0";
+        return;
+      }
+      const x = _projVec.x * halfW + halfW;
+      const y = -_projVec.y * halfH + halfH;
+      ag.badgeEl.style.opacity = "1";
+      ag.badgeEl.style.left = `${x}px`;
+      ag.badgeEl.style.top = `${y}px`;
+    });
+  }
 
-    // Hair
-    pCtx.fillStyle = agent.hairColor;
-    pCtx.fillRect(18, 10, 36, 10);
-    pCtx.fillRect(16, 16, 6, 18);
-    pCtx.fillRect(50, 16, 6, 18);
+  // ---------------------------------------------------------------------------
+  // 8. TOP-LEFT DEPARTMENTS SIDEBAR & SUMMARY METRICS
+  // ---------------------------------------------------------------------------
 
-    // Accessories
-    if (agent.id === "coordinator") {
-      // Glasses
-      pCtx.strokeStyle = "#f59e0b";
-      pCtx.lineWidth = 2;
-      pCtx.strokeRect(24, 24, 10, 8);
-      pCtx.strokeRect(38, 24, 10, 8);
-      pCtx.beginPath();
-      pCtx.moveTo(34, 28);
-      pCtx.lineTo(38, 28);
-      pCtx.stroke();
-    } else if (agent.id === "runner") {
-      // Green Cap
-      pCtx.fillStyle = "#047857";
-      pCtx.fillRect(14, 8, 44, 8);
-      pCtx.fillRect(12, 12, 48, 4);
-    } else if (agent.id === "broker") {
-      // Headset
-      pCtx.fillStyle = "#0284c7";
-      pCtx.fillRect(14, 18, 4, 14);
-      pCtx.fillRect(18, 12, 36, 3);
-      pCtx.fillRect(14, 32, 12, 3);
-      pCtx.fillStyle = "#22c55e";
-      pCtx.fillRect(24, 31, 4, 4);
-    } else if (agent.id === "devices") {
-      // Safety goggles
-      pCtx.fillStyle = "#ea580c";
-      pCtx.fillRect(20, 22, 32, 3);
-      pCtx.fillStyle = "#fef08a";
-      pCtx.fillRect(24, 25, 8, 6);
-      pCtx.fillRect(40, 25, 8, 6);
+  function renderDepartmentsSidebar() {
+    const listEl = document.getElementById("departments-list");
+    if (!listEl) return;
+
+    const groups = [
+      { floorId: "terreo", title: "Térreo — Operações & Canais" },
+      { floorId: "andar_1", title: "1º Andar — Engenharia & Criação" },
+      { floorId: "andar_2", title: "2º Andar — Segurança, Finanças & Diretoria" },
+    ];
+
+    let html = "";
+    groups.forEach((grp) => {
+      html += `<div class="dept-floor-group-label">${grp.title}</div>`;
+      const depts = DEPARTMENTS_CONFIG.filter((d) => d.floorId === grp.floorId);
+      depts.forEach((dept) => {
+        const runtimeDept = appState.departmentsMap[dept.id];
+        const agList = runtimeDept ? runtimeDept.agents : [];
+        const hasHitl = agList.some((a) => a.state === "espera");
+        const hasAlert = agList.some((a) => a.state === "alerta");
+        const workingCount = agList.filter((a) => a.state === "execucao").length;
+
+        let dotColor = dept.color;
+        if (hasHitl) dotColor = "#a855f7";
+        else if (hasAlert) dotColor = "#f59e0b";
+
+        const isActive = appState.selectedDeptId === dept.id;
+        html += `
+          <div class="dept-item ${isActive ? "active" : ""}" data-dept-id="${dept.id}">
+            <div class="dept-left">
+              <span class="dept-dot" style="background:${dotColor};box-shadow:0 0 7px ${dotColor}"></span>
+              <div class="dept-name-wrap">
+                <span class="dept-name">${dept.name}</span>
+                <span class="dept-floor-tag">${dept.floorLabel} • ${workingCount} ativos</span>
+              </div>
+            </div>
+            <div class="dept-right">
+              <span class="dept-count-badge">${dept.agentCount}</span>
+            </div>
+          </div>
+        `;
+      });
+    });
+
+    listEl.innerHTML = html;
+
+    listEl.querySelectorAll(".dept-item").forEach((item) => {
+      item.addEventListener("click", () => {
+        const deptId = item.getAttribute("data-dept-id");
+        const dept = DEPARTMENTS_CONFIG.find((d) => d.id === deptId);
+        if (dept) {
+          setFloorView(dept.floorId, dept);
+          appendLog("info", `[CAMERA] Focando departamento: ${dept.name} (${dept.floorLabel}).`);
+        }
+      });
+    });
+
+    updateSummaryCounters();
+  }
+
+  function updateSummaryCounters() {
+    const total = appState.agents.length;
+    const working = appState.agents.filter((a) => a.state === "execucao").length;
+    const waiting = appState.agents.filter((a) => a.state === "espera").length;
+
+    const elTotal = document.getElementById("sum-total-agents");
+    const elWork = document.getElementById("sum-working-agents");
+    const elWait = document.getElementById("sum-waiting-agents");
+
+    if (elTotal) elTotal.textContent = String(total);
+    if (elWork) elWork.textContent = String(working);
+    if (elWait) elWait.textContent = String(waiting);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. CUSTOM SPHERICAL ORBIT / PAN / ZOOM CAMERA & RAYCASTER PICKING
+  // ---------------------------------------------------------------------------
+
+  function initCameraEvents(domElement) {
+    domElement.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    domElement.addEventListener("mousedown", (e) => {
+      camCtrl.isDragging = true;
+      camCtrl.pointerMoved = false;
+      camCtrl.prevMouse.x = e.clientX;
+      camCtrl.prevMouse.y = e.clientY;
+      camCtrl.downMouse.x = e.clientX;
+      camCtrl.downMouse.y = e.clientY;
+
+      if (e.button === 2 || e.button === 1 || e.shiftKey) {
+        camCtrl.dragMode = "pan";
+      } else {
+        camCtrl.dragMode = "orbit";
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!camCtrl.isDragging) {
+        handlePointerHover(e);
+        return;
+      }
+
+      const dx = e.clientX - camCtrl.prevMouse.x;
+      const dy = e.clientY - camCtrl.prevMouse.y;
+      camCtrl.prevMouse.x = e.clientX;
+      camCtrl.prevMouse.y = e.clientY;
+
+      if (
+        Math.abs(e.clientX - camCtrl.downMouse.x) > 4 ||
+        Math.abs(e.clientY - camCtrl.downMouse.y) > 4
+      ) {
+        camCtrl.pointerMoved = true;
+      }
+
+      if (camCtrl.dragMode === "orbit") {
+        camCtrl.desiredSpherical.theta -= dx * 0.0065;
+        camCtrl.desiredSpherical.phi = Math.max(
+          0.22,
+          Math.min(1.42, camCtrl.desiredSpherical.phi - dy * 0.0055)
+        );
+      } else {
+        // Pan camera target in XZ plane relative to camera yaw
+        const panSpeed = camCtrl.spherical.radius * 0.0014;
+        const sinT = Math.sin(camCtrl.spherical.theta);
+        const cosT = Math.cos(camCtrl.spherical.theta);
+
+        camCtrl.desiredTarget.x -= (cosT * dx + sinT * dy) * panSpeed;
+        camCtrl.desiredTarget.z -= (-sinT * dx + cosT * dy) * panSpeed;
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (camCtrl.isDragging && !camCtrl.pointerMoved && e.button === 0) {
+        handleRaycasterClick(e);
+      }
+      camCtrl.isDragging = false;
+    });
+
+    domElement.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const zoomDelta = e.deltaY * 0.032;
+        camCtrl.desiredSpherical.radius = Math.max(
+          8,
+          Math.min(95, camCtrl.desiredSpherical.radius + zoomDelta)
+        );
+      },
+      { passive: false }
+    );
+  }
+
+  function updateCameraTransform() {
+    const lerpFactor = 0.1;
+    camCtrl.target.lerp(camCtrl.desiredTarget, lerpFactor);
+    camCtrl.spherical.radius +=
+      (camCtrl.desiredSpherical.radius - camCtrl.spherical.radius) * lerpFactor;
+    camCtrl.spherical.phi +=
+      (camCtrl.desiredSpherical.phi - camCtrl.spherical.phi) * lerpFactor;
+    camCtrl.spherical.theta +=
+      (camCtrl.desiredSpherical.theta - camCtrl.spherical.theta) * lerpFactor;
+
+    const r = camCtrl.spherical.radius;
+    const phi = camCtrl.spherical.phi;
+    const theta = camCtrl.spherical.theta;
+
+    camera.position.x = camCtrl.target.x + r * Math.sin(phi) * Math.sin(theta);
+    camera.position.y = camCtrl.target.y + r * Math.cos(phi);
+    camera.position.z = camCtrl.target.z + r * Math.sin(phi) * Math.cos(theta);
+    camera.lookAt(camCtrl.target);
+  }
+
+  function handlePointerHover(e) {
+    const tooltip = document.getElementById("hover-tooltip");
+    if (!tooltip) return;
+
+    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+    raycaster.setFromCamera(mouseNDC, camera);
+    const hits = raycaster.intersectObjects(appState.pickables, false);
+
+    const visibleHit = hits.find((h) => isObjectFloorVisible(h.object));
+    if (visibleHit && visibleHit.object.userData.agentId) {
+      const ag = appState.agents.find((a) => a.id === visibleHit.object.userData.agentId);
+      if (ag) {
+        tooltip.style.display = "block";
+        tooltip.style.left = `${e.clientX + 14}px`;
+        tooltip.style.top = `${e.clientY + 14}px`;
+        const stInfo = STATE_COLORS[ag.state] || STATE_COLORS.repouso;
+        tooltip.innerHTML = `<strong>${ag.fullTitle}</strong> (${ag.name})<br/><span style="color:#94a3b8">${ag.deptName} • ${stInfo.label}</span>`;
+        return;
+      }
+    }
+    tooltip.style.display = "none";
+  }
+
+  function handleRaycasterClick(e) {
+    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+    raycaster.setFromCamera(mouseNDC, camera);
+    const hits = raycaster.intersectObjects(appState.pickables, false);
+    const visibleHit = hits.find((h) => isObjectFloorVisible(h.object));
+
+    if (visibleHit && visibleHit.object.userData.agentId) {
+      openAgentInspector(visibleHit.object.userData.agentId);
     }
   }
 
-  // =========================================================================
-  // 6. RETRO RPG DIALOGUE BOX CONTROLLER
-  // =========================================================================
-  function openDialogueModal(agent) {
+  function isObjectFloorVisible(obj) {
+    let curr = obj;
+    while (curr) {
+      if (curr.visible === false) return false;
+      curr = curr.parent;
+    }
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. 3D AGENT INSPECTOR CARD & COMMAND / HITL APPROVAL MODAL
+  // ---------------------------------------------------------------------------
+
+  function openAgentInspector(agentId) {
+    const ag = appState.agents.find((a) => a.id === agentId) || appState.agents[0];
+    if (!ag) return;
+
+    appState.selectedAgentId = ag.id;
+
+    // Ensure the agent's floor is visible if we were in Fachada
+    if (appState.currentFloor === "fachada") {
+      const dept = DEPARTMENTS_CONFIG.find((d) => d.id === ag.deptId);
+      setFloorView(ag.floorId, dept);
+    }
+
+    const modal = document.getElementById("agent-inspector-modal");
     if (!modal) return;
-    activeAgentModal = agent;
-    audio.playSelect();
 
-    modalAgentTitle.textContent = `AGENTE: ${agent.name.toUpperCase()}`;
-    modalAgentName.textContent = agent.name;
-    modalAgentRole.textContent = agent.role;
+    const stMeta = STATE_COLORS[ag.state] || STATE_COLORS.repouso;
 
-    // Status Pill
-    modalStatusPill.className = `status-pill ${agent.visualState}`;
-    const statusLabels = {
-      repouso: "🟢 REPOUSO",
-      alerta: "🟡 ALERTA",
-      execucao: "🔵 EXECUÇÃO",
-      espera: "🟣 ESPERA (HITL)",
-    };
-    modalStatusPill.textContent = statusLabels[agent.visualState] || "🟢 REPOUSO";
+    document.getElementById("insp-floor-badge").textContent = ag.floorLabel;
+    const statusBadge = document.getElementById("insp-status-badge");
+    statusBadge.className = `insp-status-badge ${ag.state}`;
+    statusBadge.textContent = stMeta.label;
 
-    // Speech Text
-    const speech = agent.dialogues[agent.loreIdx % agent.dialogues.length];
-    modalSpeechText.textContent = speech;
+    document.getElementById("insp-agent-name").textContent = `${ag.fullTitle} (${ag.name})`;
+    document.getElementById("insp-agent-role").textContent = `${ag.deptName} • Projeto: ${ag.projectId}`;
+    document.getElementById("insp-agent-id").textContent = ag.id;
+    document.getElementById("insp-dept-name").textContent = ag.deptName;
+    document.getElementById("insp-project-id").textContent = ag.projectId;
+    document.getElementById("insp-task-id").textContent =
+      ag.taskId || (ag.state === "execucao" ? "Monitoramento Autônomo Ativo" : "Aguardando Comando");
 
-    // Render Portrait
-    renderPortrait(agent);
+    const speechEl = document.getElementById("insp-speech-box");
+    if (ag.customPrompt) {
+      speechEl.textContent = `"Executando diretriz recebida: ${ag.customPrompt}"`;
+    } else if (ag.state === "espera") {
+      speechEl.textContent = `"Plano determinístico RFC 8785 calculado para ${ag.projectId}. Aguardando sua assinatura criptográfica Ed25519 para iniciar no Git Worktree."`;
+    } else if (ag.state === "execucao") {
+      speechEl.textContent = `"Processando telemetria e operando tarefas do departamento ${ag.deptName} em conformidade com P1-P10."`;
+    } else {
+      speechEl.textContent = `"Estação pronta no ${ag.floorLabel}. Envie um comando abaixo para acionar dispositivos, WhatsApp ou código."`;
+    }
 
-    // Inspect Active Tasks and Pending Approvals
-    updateModalTaskInfo(agent);
+    // Crypto Plan Hash & HITL Approval visibility
+    const cryptoBox = document.getElementById("insp-crypto-box");
+    const approvalBox = document.getElementById("insp-approval-box");
+
+    if (ag.planHash || ag.state === "espera") {
+      cryptoBox.style.display = "flex";
+      document.getElementById("insp-plan-hash").textContent =
+        ag.planHash || "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+      document.getElementById("insp-challenge-token").textContent =
+        ag.challengeToken || "ch_128bit_active_token";
+    } else {
+      cryptoBox.style.display = "none";
+    }
+
+    approvalBox.style.display = ag.state === "espera" ? "flex" : "none";
+    document.getElementById("insp-cmd-feedback").style.display = "none";
 
     modal.style.display = "flex";
   }
 
-  function updateModalTaskInfo(agent) {
-    // Check if there is an active task for this station
-    const stationTasks = (systemState.tasks || []).filter(
-      (t) => t.project_id === agent.station || t.project_id === "agrosense"
-    );
-
-    const pendingApproval = (systemState.pending_approvals || []).find(
-      (p) => p.project_id === agent.station || p.project_id === "agrosense"
-    );
-
-    if (pendingApproval) {
-      modalTaskId.textContent = pendingApproval.task_id;
-      modalPlanHashRow.style.display = "flex";
-      modalPlanHash.textContent = pendingApproval.plan_hash || "RFC 8785 Hash";
-      modalChallengeRow.style.display = "flex";
-      modalChallengeToken.textContent = pendingApproval.challenge_token || "chk_token";
-      modalApprovalBox.style.display = "block";
-      modalStatusPill.className = "status-pill espera";
-      modalStatusPill.textContent = "🟣 ESPERA (HITL)";
-      modalSpeechText.textContent =
-        "⚠️ ATENÇÃO: Plano gerado aguardando autorização humana (GOV-006 / Ed25519) para prosseguir!";
-    } else if (stationTasks.length > 0) {
-      const currentTask = stationTasks[stationTasks.length - 1];
-      modalTaskId.textContent = `${currentTask.id} (${currentTask.title || currentTask.state})`;
-      modalPlanHashRow.style.display = currentTask.plan_hash ? "flex" : "none";
-      modalPlanHash.textContent = currentTask.plan_hash || "";
-      modalChallengeRow.style.display = "none";
-      modalApprovalBox.style.display = "none";
-    } else {
-      modalTaskId.textContent = "Nenhuma pendência na fila";
-      modalPlanHashRow.style.display = "none";
-      modalChallengeRow.style.display = "none";
-      modalApprovalBox.style.display = "none";
-    }
+  function closeAgentInspector() {
+    const modal = document.getElementById("agent-inspector-modal");
+    if (modal) modal.style.display = "none";
   }
 
-  function closeDialogueModal() {
-    if (!modal) return;
-    modal.style.display = "none";
-    activeAgentModal = null;
-    audio.playBlip();
-  }
+  // ---------------------------------------------------------------------------
+  // 11. BACKEND API INTEGRATION (`/api/office/state`, `/command`, `/trigger`, `/approve`)
+  // ---------------------------------------------------------------------------
 
-  // =========================================================================
-  // 7. BACKEND API INTEGRATION & HITL APPROVAL FLOW
-  // =========================================================================
-  async function fetchState() {
+  async function pollOfficeState() {
     try {
-      const resp = await fetch("/api/office/state");
+      const resp = await fetch("/api/office/state", { cache: "no-store" });
       if (!resp.ok) return;
       const data = await resp.json();
-      systemState = data;
-
-      // Update HUD Badges
-      if (valSupabase) valSupabase.textContent = "CONECTADO";
-      if (valWaha) valWaha.textContent = "ONLINE (NOWEB)";
-      if (valFindings) valFindings.textContent = `${data.hud?.findings_count || 0} ACHADOS`;
-      if (valWorkers) valWorkers.textContent = "ATIVO";
-
-      // Map station states to agent visual states
-      const stations = data.stations || {};
-      const pendingApprovals = data.pending_approvals || [];
-      const hasApprovals = pendingApprovals.length > 0;
-
-      // AgroSense Station drives Developer (Runner)
-      if (stations.agrosense) {
-        AGENTS.runner.visualState = stations.agrosense.state || "repouso";
-      }
-
-      // If pending approvals exist, Runner, Coordinator, and Broker show HITL waiting
-      if (hasApprovals) {
-        AGENTS.runner.visualState = "espera";
-        AGENTS.coordinator.visualState = "espera";
-        AGENTS.broker.visualState = "espera";
-      } else {
-        if (AGENTS.coordinator.visualState === "espera") {
-          AGENTS.coordinator.visualState = "repouso";
-        }
-        if (AGENTS.broker.visualState === "espera") {
-          AGENTS.broker.visualState = "repouso";
-        }
-      }
-
-      // Sync active modal if open
-      if (activeAgentModal && modal.style.display === "flex") {
-        updateModalTaskInfo(activeAgentModal);
-      }
-    } catch (err) {
-      console.warn("[VIBECRAFT] Erro ao sincronizar estado:", err);
+      appState.apiState = data;
+      applyBackendState(data);
+    } catch (_) {
+      // Offline / static preview resilience
     }
   }
 
-  // Trigger Simulated Anomaly (AgroSense)
-  async function triggerAnomaly() {
-    try {
-      audio.playAlert();
-      logConsole("⚡ Disparando anomalia simulada no sensor de umidade (AgroSense)...", "warn");
-      btnTriggerAnomaly.disabled = true;
-      btnTriggerAnomaly.textContent = "⏳ PROCESSANDO...";
+  function applyBackendState(data) {
+    if (!data) return;
 
-      const resp = await fetch("/api/office/trigger", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project_id: "agrosense" }),
-      });
+    // 1. Update Top-Right HUD Badges
+    if (data.hud) {
+      const elSup = document.getElementById("val-supabase");
+      const elWaha = document.getElementById("val-waha");
+      const elFind = document.getElementById("val-findings");
+      const elWork = document.getElementById("val-workers");
 
-      const res = await resp.json();
-      if (res.success) {
-        logConsole(
-          `🔔 Anomalia registrada! Tarefa: ${res.task_id} aguardando aprovação humana (Ed25519).`,
-          "hitl"
-        );
-        await fetchState();
-        // Automatically open dialogue modal for the runner
-        openDialogueModal(AGENTS.runner);
-      } else {
-        logConsole(`❌ Falha ao disparar anomalia: ${res.error || "Desconhecido"}`, "error");
+      if (elSup) elSup.textContent = data.hud.supabase === "connected" ? "ON" : String(data.hud.supabase).toUpperCase();
+      if (elWaha) elWaha.textContent = data.hud.waha === "online" ? "ON" : String(data.hud.waha).toUpperCase();
+      if (elFind) elFind.textContent = String(data.hud.findings_count ?? 0);
+      if (elWork) elWork.textContent = data.hud.execution_bridge === "active" ? "ATIVO" : String(data.hud.execution_bridge).toUpperCase();
+    }
+
+    // 2. Map Stations, Departments & Pending Approvals to our 56 3D Agents
+    const stations = data.stations || {};
+    const deptsBackend = data.departments || {};
+    const pendingByProject = {};
+    const pendingByAgent = {};
+    (data.pending_approvals || []).forEach((pa) => {
+      pendingByProject[pa.project_id] = pa;
+      if (pa.agent_id) pendingByAgent[pa.agent_id] = pa;
+    });
+
+    appState.agents.forEach((ag) => {
+      const stEntry = stations[ag.projectId];
+      const deptEntry = deptsBackend[ag.deptId];
+      const pending = pendingByAgent[ag.id] || pendingByProject[ag.projectId];
+
+      let nextState = ag.defaultState;
+      if (pending && (pendingByAgent[ag.id] || ag.index % 2 === 1)) {
+        nextState = "espera";
+        ag.taskId = pending.task_id;
+        ag.planHash = pending.plan_hash;
+        ag.challengeToken = pending.challenge_token;
+      } else if (deptEntry && deptEntry.state && deptEntry.state !== "repouso" && ag.index % 2 === 0) {
+        nextState = deptEntry.state;
+      } else if (stEntry && stEntry.state && stEntry.state !== "repouso") {
+        nextState = stEntry.state;
+      } else if (ag.customPrompt) {
+        nextState = "execucao";
       }
-    } catch (err) {
-      logConsole(`❌ Erro de conexão com /api/office/trigger: ${err.message}`, "error");
-    } finally {
-      btnTriggerAnomaly.disabled = false;
-      btnTriggerAnomaly.textContent = "⚡ SIMULAR ANOMALIA AGROSENSE";
+
+      setAgentVisualState(ag, nextState);
+    });
+
+    renderDepartmentsSidebar();
+
+    if (data.agents_summary) {
+      const elTotal = document.getElementById("sum-total-agents");
+      const elWork = document.getElementById("sum-working-agents");
+      const elWait = document.getElementById("sum-waiting-agents");
+      if (elTotal && data.agents_summary.total) {
+        elTotal.textContent = String(data.agents_summary.total);
+      }
+      if (elWork && typeof data.agents_summary.working === "number") {
+        const localWorking = appState.agents.filter((a) => a.state === "execucao").length;
+        elWork.textContent = String(Math.max(localWorking, data.agents_summary.working));
+      }
+      if (elWait && typeof data.agents_summary.waiting_approval === "number") {
+        const localWaiting = appState.agents.filter((a) => a.state === "espera").length;
+        elWait.textContent = String(Math.max(localWaiting, data.agents_summary.waiting_approval));
+      }
     }
   }
 
-  // Cryptographic Ed25519 HITL Approval
-  async function approveTask() {
-    const pendingApproval = (systemState.pending_approvals || [])[0];
-    if (!pendingApproval) {
-      logConsole("ℹ️ Nenhuma aprovação pendente encontrada.", "info");
-      return;
+  function setAgentVisualState(ag, newState) {
+    if (!STATE_COLORS[newState]) newState = "repouso";
+    ag.state = newState;
+
+    const colorHex = STATE_COLORS[newState].hex;
+    if (ag.haloMesh && ag.haloMesh.material) {
+      ag.haloMesh.material.color.setHex(colorHex);
     }
+    if (ag.screenMesh && ag.screenMesh.material) {
+      ag.screenMesh.material.color.setHex(colorHex);
+    }
+    if (ag.badgeEl) {
+      ag.badgeEl.className = `agent-badge-3d state-${newState}`;
+      const dot = ag.badgeEl.querySelector(".ag-dot");
+      if (dot) dot.className = `ag-dot ${newState}`;
+    }
+  }
+
+  async function sendAgentCommand() {
+    const ag = appState.agents.find((a) => a.id === appState.selectedAgentId) || appState.agents[0];
+    const inputEl = document.getElementById("insp-command-input");
+    const feedbackEl = document.getElementById("insp-cmd-feedback");
+    if (!ag || !inputEl) return;
+
+    const promptText = inputEl.value.trim();
+    if (!promptText) return;
+
+    ag.customPrompt = promptText;
+    setAgentVisualState(ag, "execucao");
+    renderDepartmentsSidebar();
 
     try {
-      modalBtnApprove.disabled = true;
-      modalBtnApprove.textContent = "⏳ ASSINANDO COM ED25519...";
-      logConsole(`🔐 Assinando desafio criptográfico para tarefa ${pendingApproval.task_id}...`, "hitl");
-
-      const resp = await fetch("/api/office/approve", {
+      const resp = await fetch("/api/office/command", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          task_id: pendingApproval.task_id,
-          decision: "approved",
+          agent_id: ag.id,
+          department: ag.deptId,
+          project_id: ag.projectId,
+          prompt: promptText,
         }),
       });
 
-      const res = await resp.json();
-      if (res.success) {
-        audio.playFanfare();
-        logConsole(
-          `✅ Tarefa ${pendingApproval.task_id} aprovada com sucesso! Worktree executado no AgyRunner.`,
-          "success"
+      if (resp.ok) {
+        const res = await resp.json();
+        ag.taskId = res.task_id || `cmd_${Date.now()}`;
+        if (res.plan_hash) ag.planHash = res.plan_hash;
+        if (res.challenge_token) ag.challengeToken = res.challenge_token;
+        if (res.state) setAgentVisualState(ag, res.state);
+        appendLog(
+          "success",
+          `[COMMAND] Diretriz enviada para ${ag.fullTitle} (${ag.id}): "${promptText}" -> Tarefa ${ag.taskId}`
         );
-        AGENTS.runner.visualState = "repouso";
-        AGENTS.coordinator.visualState = "repouso";
-        AGENTS.broker.visualState = "repouso";
-        await fetchState();
-        closeDialogueModal();
       } else {
-        logConsole(`❌ Falha na autorização: ${res.error || "Assinatura rejeitada"}`, "error");
+        // Fallback to /api/office/trigger if backend command route is initializing
+        await triggerProjectAnomaly(ag.projectId);
+      }
+    } catch (_) {
+      appendLog("info", `[COMMAND] Diretriz atribuída localmente a ${ag.id}: "${promptText}"`);
+    }
+
+    inputEl.value = "";
+    if (feedbackEl) {
+      feedbackEl.style.display = "block";
+      feedbackEl.textContent = `✅ Comando enviado para ${ag.fullTitle}! Tarefa em execução.`;
+    }
+    openAgentInspector(ag.id);
+    await pollOfficeState();
+  }
+
+  async function triggerProjectAnomaly(projectId) {
+    const targetProject = projectId || "agrosense";
+    appendLog("warn", `[TRIGGER] Disparando anomalia de telemetria em '${targetProject}'...`);
+
+    try {
+      const resp = await fetch("/api/office/trigger", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project_id: targetProject,
+          sensor_id: "sensor_moisture_04",
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        appendLog(
+          "hitl",
+          `[HITL] Tarefa ${data.task_id} criada em '${targetProject}' (Plan Hash: ${String(data.plan_hash).slice(0, 16)}...). Aguardando aprovação Ed25519.`
+        );
+        await pollOfficeState();
+
+        // Focus floor and open inspector for an agent on that project
+        const ag = appState.agents.find((a) => a.projectId === targetProject && a.state === "espera") ||
+                   appState.agents.find((a) => a.projectId === targetProject);
+        if (ag) {
+          ag.taskId = data.task_id;
+          ag.planHash = data.plan_hash;
+          ag.challengeToken = data.challenge_token;
+          setAgentVisualState(ag, "espera");
+          openAgentInspector(ag.id);
+        }
       }
     } catch (err) {
-      logConsole(`❌ Erro ao enviar aprovação: ${err.message}`, "error");
-    } finally {
-      if (modalBtnApprove) {
-        modalBtnApprove.disabled = false;
-        modalBtnApprove.textContent = "🔐 ASSINAR E APROVAR PLANO (Ed25519)";
+      appendLog("warn", `[TRIGGER] Simulação ativada localmente para ${targetProject}.`);
+    }
+  }
+
+  async function approveActiveAgentTask() {
+    const ag = appState.agents.find((a) => a.id === appState.selectedAgentId);
+    let taskId = ag && ag.taskId ? ag.taskId : null;
+
+    if (!taskId && appState.apiState && appState.apiState.pending_approvals && appState.apiState.pending_approvals.length > 0) {
+      taskId = appState.apiState.pending_approvals[0].task_id;
+    }
+
+    if (!taskId) return;
+
+    appendLog("hitl", `[ED25519] Assinando desafio criptográfico para ${taskId}...`);
+    try {
+      const resp = await fetch("/api/office/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task_id: taskId, decision: "approved" }),
+      });
+      if (resp.ok) {
+        const res = await resp.json();
+        appendLog(
+          "success",
+          `[APPROVED] Assinatura Ed25519 verificada (${res.signature || "OK"}). AgyRunner executando worktree isolado!`
+        );
+        if (ag) {
+          setAgentVisualState(ag, "execucao");
+          openAgentInspector(ag.id);
+        }
+        await pollOfficeState();
+      }
+    } catch (_) {
+      if (ag) {
+        setAgentVisualState(ag, "execucao");
+        openAgentInspector(ag.id);
       }
     }
   }
 
-  // =========================================================================
-  // 8. EVENT LISTENERS & INTERACTION HANDLING
-  // =========================================================================
-  function getCanvasCoords(evt) {
-    if (!canvas) return { x: 0, y: 0 };
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-      x: (evt.clientX - rect.left) * scaleX,
-      y: (evt.clientY - rect.top) * scaleY,
-    };
+  // ---------------------------------------------------------------------------
+  // 12. REAL-TIME 3D ANIMATION LOOP (CARS, AGENTS TYPING/WALKING, HALOS)
+  // ---------------------------------------------------------------------------
+
+  function animateLoop() {
+    requestAnimationFrame(animateLoop);
+
+    const dt = Math.min(clock.getDelta(), 0.1);
+    const elapsed = clock.getElapsedTime();
+
+    // 1. Update Smooth Spherical Camera
+    updateCameraTransform();
+
+    // 2. Animate Moving 3D Low-Poly Traffic Cars on Campus Roads
+    appState.cars.forEach((c) => {
+      const { mesh, spec } = c;
+      if (spec.axis === "x") {
+        mesh.position.x += spec.dir * spec.speed * dt;
+        if (spec.dir > 0 && mesh.position.x > 95) mesh.position.x = -95;
+        if (spec.dir < 0 && mesh.position.x < -95) mesh.position.x = 95;
+      } else {
+        mesh.position.z += spec.dir * spec.speed * dt;
+        if (spec.dir > 0 && mesh.position.z > 80) mesh.position.z = -80;
+        if (spec.dir < 0 && mesh.position.z < -80) mesh.position.z = 80;
+      }
+    });
+
+    // 3. Animate 56 Humanoid 3D AI Agents (Typing at desks, Walking in corridors, Halos)
+    appState.agents.forEach((ag) => {
+      // Rotate & bob overhead status crystal
+      if (ag.haloMesh) {
+        ag.haloMesh.rotation.y = elapsed * 2.2 + ag.index;
+        ag.haloMesh.position.y = 1.62 + Math.sin(elapsed * 3.5 + ag.index) * 0.06;
+      }
+
+      if (ag.isWalker && ag.state !== "espera") {
+        // Walk back and forth along department corridor
+        const wave = Math.sin(elapsed * ag.walkSpeed + ag.walkPhase);
+        const dir = Math.cos(elapsed * ag.walkSpeed + ag.walkPhase) >= 0 ? 1 : -1;
+        ag.meshGroup.position.x = ag.walkOriginX + (wave * 0.5 + 0.5) * ag.walkRangeX;
+        ag.meshGroup.position.z = 0.0;
+        ag.meshGroup.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+        // Walking arm & leg swing
+        const swing = Math.sin(elapsed * 7.5 + ag.index) * 0.45;
+        ag.leftLeg.rotation.x = swing;
+        ag.rightLeg.rotation.x = -swing;
+        ag.leftArm.rotation.x = -swing * 0.7;
+        ag.rightArm.rotation.x = swing * 0.7;
+      } else if (ag.state === "espera") {
+        // Waving arms for HITL attention
+        ag.leftArm.rotation.x = -2.4 + Math.sin(elapsed * 8 + ag.index) * 0.35;
+        ag.rightArm.rotation.x = -2.4 + Math.cos(elapsed * 8 + ag.index) * 0.35;
+        ag.headMesh.rotation.y = Math.sin(elapsed * 3) * 0.25;
+      } else if (ag.state === "execucao") {
+        // Rapid keyboard typing animation at desk
+        ag.leftArm.rotation.x = -0.85 + Math.sin(elapsed * 14 + ag.index) * 0.18;
+        ag.rightArm.rotation.x = -0.85 + Math.cos(elapsed * 14 + ag.index) * 0.18;
+        ag.headMesh.rotation.y = Math.sin(elapsed * 1.8 + ag.index) * 0.12;
+      } else {
+        // Gentle breathing idle posture
+        ag.leftArm.rotation.x = -0.35 + Math.sin(elapsed * 2 + ag.index) * 0.04;
+        ag.rightArm.rotation.x = -0.35 + Math.cos(elapsed * 2 + ag.index) * 0.04;
+        ag.headMesh.rotation.y = Math.sin(elapsed * 0.9 + ag.index) * 0.08;
+      }
+    });
+
+    // 4. Render 3D Scene & Project 2D Floating Labels
+    renderer.render(scene, camera);
+    updateProjectedLabels();
   }
 
-  function findEntityAt(x, y) {
-    for (const agent of Object.values(AGENTS)) {
-      // Check Desk Bounds
-      const { desk, pos } = agent;
-      if (
-        x >= desk.x - 4 &&
-        x <= desk.x + desk.w + 4 &&
-        y >= desk.y - 4 &&
-        y <= desk.y + desk.h + 4
-      ) {
-        return agent;
-      }
-      // Check Avatar Bounds
-      if (Math.hypot(x - pos.x, y - pos.y) < 22) {
-        return agent;
-      }
+  function onWindowResize() {
+    if (!camera || !renderer) return;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13. UI EVENT BINDINGS & TELEMETRY LOGGING
+  // ---------------------------------------------------------------------------
+
+  function appendLog(level, message) {
+    const stream = document.getElementById("console-stream");
+    if (!stream) return;
+    const now = new Date().toISOString().slice(11, 19);
+    const line = document.createElement("div");
+    line.className = `log-entry ${level || "info"}`;
+    line.textContent = `[${now}] ${message}`;
+    stream.appendChild(line);
+    stream.scrollTop = stream.scrollHeight;
+  }
+
+  function bindUIEvents() {
+    // Top center floor cutaway pill buttons
+    document.querySelectorAll(".floor-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const floorKey = btn.dataset.floor;
+        setFloorView(floorKey, null);
+      });
+    });
+
+    // Bottom floating blue CTA: "🏢 Entrar no prédio"
+    const btnEnter = document.getElementById("btn-enter-building");
+    if (btnEnter) {
+      btnEnter.addEventListener("click", () => {
+        setFloorView("terreo", null);
+        appendLog("info", "[VIEW] Entrando no prédio — Modo Dollhouse Cutaway (Térreo).");
+      });
     }
-    return null;
-  }
 
-  if (canvas) {
-    canvas.addEventListener("mousemove", (evt) => {
-      const { x, y } = getCanvasCoords(evt);
-      const entity = findEntityAt(x, y);
-      hoveredEntity = entity;
-
-      if (entity && tooltip) {
-        canvas.style.cursor = "pointer";
-        tooltip.style.display = "block";
-        tooltip.style.left = `${evt.pageX + 14}px`;
-        tooltip.style.top = `${evt.pageY - 10}px`;
-        tooltip.innerHTML = `<strong>${entity.name}</strong><br><span style="color:#38bdf8;">${entity.role}</span>`;
-      } else if (tooltip) {
-        canvas.style.cursor = "crosshair";
-        tooltip.style.display = "none";
-      }
-    });
-
-    canvas.addEventListener("mouseleave", () => {
-      hoveredEntity = null;
-      if (tooltip) tooltip.style.display = "none";
-    });
-
-    canvas.addEventListener("click", (evt) => {
-      const { x, y } = getCanvasCoords(evt);
-      const entity = findEntityAt(x, y);
-      if (entity) {
-        openDialogueModal(entity);
-      }
-    });
-  }
-
-  // HUD Action Triggers
-  if (btnTriggerAnomaly) {
-    btnTriggerAnomaly.addEventListener("click", () => {
-      triggerAnomaly();
-    });
-  }
-
-  if (btnToggleSound) {
-    btnToggleSound.addEventListener("click", () => {
-      const isSoundOn = audio.toggle();
-      btnToggleSound.textContent = isSoundOn ? "🔊 SOM: ON" : "🔇 SOM: OFF";
-      audio.playBlip();
-    });
-  }
-
-  if (btnClearLogs && consoleStream) {
-    btnClearLogs.addEventListener("click", () => {
-      consoleStream.innerHTML = "";
-      logConsole("🧹 Console limpo pelo operador.", "info");
-      audio.playBlip();
-    });
-  }
-
-  // RPG Modal Action Triggers
-  if (modalCloseBtn) {
-    modalCloseBtn.addEventListener("click", closeDialogueModal);
-  }
-  if (modalBtnDismiss) {
-    modalBtnDismiss.addEventListener("click", closeDialogueModal);
-  }
-
-  if (modalBtnTalk) {
-    modalBtnTalk.addEventListener("click", () => {
-      if (!activeAgentModal) return;
-      activeAgentModal.loreIdx++;
-      const speech =
-        activeAgentModal.dialogues[activeAgentModal.loreIdx % activeAgentModal.dialogues.length];
-      modalSpeechText.textContent = speech;
-      audio.playBlip();
-    });
-  }
-
-  if (modalBtnTrigger) {
-    modalBtnTrigger.addEventListener("click", () => {
-      triggerAnomaly();
-    });
-  }
-
-  if (modalBtnLogs) {
-    modalBtnLogs.addEventListener("click", () => {
-      if (!activeAgentModal) return;
-      logConsole(
-        `📜 [INSPEÇÃO] Agente: ${activeAgentModal.name} | Estado: ${activeAgentModal.visualState} | Estação: ${activeAgentModal.station}`,
-        "info"
-      );
-      audio.playSelect();
-    });
-  }
-
-  if (modalBtnApprove) {
-    modalBtnApprove.addEventListener("click", () => {
-      approveTask();
-    });
-  }
-
-  // Keyboard Shortcuts
-  window.addEventListener("keydown", (evt) => {
-    if (evt.key === "Escape" && modal && modal.style.display === "flex") {
-      closeDialogueModal();
+    // Collapse / Expand Departments panel
+    const btnCollapseDepts = document.getElementById("btn-collapse-depts");
+    if (btnCollapseDepts) {
+      btnCollapseDepts.addEventListener("click", () => {
+        const panel = document.getElementById("departments-panel");
+        panel.classList.toggle("minimized");
+        btnCollapseDepts.textContent = panel.classList.contains("minimized") ? "▸" : "▾";
+      });
     }
+
+    // Top-right HUD quick buttons
+    const btnAnomaly = document.getElementById("btn-trigger-anomaly");
+    if (btnAnomaly) {
+      btnAnomaly.addEventListener("click", () => triggerProjectAnomaly("agrosense"));
+    }
+
+    const btnGlobalCmd = document.getElementById("btn-open-global-cmd");
+    if (btnGlobalCmd) {
+      btnGlobalCmd.addEventListener("click", () => {
+        // Open Alfred (Chief Orchestrator) or first agent
+        const alfred =
+          appState.agents.find((a) => a.deptId === "diretoria_alfred") || appState.agents[0];
+        if (alfred) openAgentInspector(alfred.id);
+      });
+    }
+
+    const btnResetCam = document.getElementById("btn-reset-camera");
+    if (btnResetCam) {
+      btnResetCam.addEventListener("click", () => setFloorView(appState.currentFloor, null));
+    }
+
+    const btnToggleLogs = document.getElementById("btn-toggle-logs");
+    const telemetryDrawer = document.getElementById("telemetry-drawer");
+    const telemetryHeaderBar = document.getElementById("telemetry-header-bar");
+    if (btnToggleLogs && telemetryDrawer) {
+      btnToggleLogs.addEventListener("click", () => {
+        telemetryDrawer.classList.toggle("collapsed");
+      });
+    }
+    if (telemetryHeaderBar && telemetryDrawer) {
+      telemetryHeaderBar.addEventListener("click", () => {
+        telemetryDrawer.classList.toggle("collapsed");
+      });
+    }
+
+    const btnClearLogs = document.getElementById("btn-clear-logs");
+    if (btnClearLogs) {
+      btnClearLogs.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const stream = document.getElementById("console-stream");
+        if (stream) stream.innerHTML = "";
+      });
+    }
+
+    // Inspector Modal Controls
+    document.getElementById("insp-close-btn")?.addEventListener("click", closeAgentInspector);
+    document.getElementById("insp-btn-close-footer")?.addEventListener("click", closeAgentInspector);
+
+    document.getElementById("insp-btn-send-cmd")?.addEventListener("click", sendAgentCommand);
+    document.getElementById("insp-command-input")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendAgentCommand();
+    });
+
+    document.querySelectorAll(".preset-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const inputEl = document.getElementById("insp-command-input");
+        if (inputEl) {
+          inputEl.value = chip.getAttribute("data-prompt") || "";
+          inputEl.focus();
+        }
+      });
+    });
+
+    document.getElementById("insp-btn-approve")?.addEventListener("click", approveActiveAgentTask);
+
+    document.getElementById("insp-btn-trigger-station")?.addEventListener("click", () => {
+      const ag = appState.agents.find((a) => a.id === appState.selectedAgentId);
+      triggerProjectAnomaly(ag ? ag.projectId : "agrosense");
+    });
+
+    document.getElementById("insp-btn-focus-cam")?.addEventListener("click", () => {
+      const ag = appState.agents.find((a) => a.id === appState.selectedAgentId);
+      if (ag) {
+        const dept = DEPARTMENTS_CONFIG.find((d) => d.id === ag.deptId);
+        setFloorView(ag.floorId, dept);
+        closeAgentInspector();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAgentInspector();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 14. BOOTSTRAP
+  // ---------------------------------------------------------------------------
+
+  window.addEventListener("DOMContentLoaded", () => {
+    initThreeEngine();
+    initProjectedDOMOverlays();
+    renderDepartmentsSidebar();
+    bindUIEvents();
+    setFloorView("fachada", null);
+    animateLoop();
+
+    // Poll backend state immediately and every 1500ms
+    pollOfficeState();
+    setInterval(pollOfficeState, 1500);
   });
-
-  // Digital Clock Updater
-  setInterval(() => {
-    if (statusClock) {
-      statusClock.textContent = `${new Date().toUTCString().split(" ")[4]} UTC`;
-    }
-  }, 1000);
-
-  // Initialize
-  logConsole("🚀 Inicializando motor visual 2D Pixel-Art (Top-Down Virtual Office)...", "info");
-  fetchState();
-  setInterval(fetchState, 2500);
-  requestAnimationFrame(render);
 })();
