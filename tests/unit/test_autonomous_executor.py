@@ -347,3 +347,56 @@ def test_alfred_delegates_audit_to_multiple_departments_in_parallel(tmp_path: Pa
     assert set(called_depts) == {"seguranca_pathguard", "engenharia_projetos", "arquitetura_mcp"}
     assert "Alfred (Diretoria Central)" in out
     assert "Delegação paralela (3 departamentos)" in out
+
+
+def test_find_local_project_prefers_real_codebase_over_stub_folder(tmp_path: Path) -> None:
+    from agentos_core.runner.autonomous_executor import _candidate_search_roots, _find_local_project
+
+    fake_home = tmp_path / "home"
+    game_dir = fake_home / "Downloads" / "Game"
+
+    # Stub folder alphabetically BEFORE ruin_runner (space < underscore)
+    stub = game_dir / "ruin runner"
+    (stub / ".agents").mkdir(parents=True)
+    (stub / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+
+    # Real codebase with .git, graphify-out, src/ and source files
+    real = game_dir / "ruin_runner"
+    (real / ".git").mkdir(parents=True)
+    (real / "graphify-out").mkdir(parents=True)
+    (real / "src").mkdir(parents=True)
+    (real / "src" / "main.py").write_text("print('ok')\n", encoding="utf-8")
+
+    repo_root = tmp_path / "agentic-os"
+    repo_root.mkdir()
+
+    with patch("pathlib.Path.home", return_value=fake_home):
+        matched = _find_local_project(["ruinrunner"], _candidate_search_roots(repo_root))
+
+    assert matched is not None
+    assert matched.resolve() == real.resolve()
+
+
+def test_invoke_agy_agent_records_failure_telemetry_in_bus(tmp_path: Path) -> None:
+    from agentos_core.orchestrator.agent_bus import get_default_bus, reset_default_bus
+    from agentos_core.runner import autonomous_executor as ae
+
+    reset_default_bus()
+    bus = get_default_bus(vault_dir=tmp_path)
+
+    with (
+        patch.object(ae, "_find_agy_cli", return_value="agy.EXE"),
+        patch(
+            "subprocess.run",
+            return_value=SimpleNamespace(returncode=3, stdout="", stderr="DEADLINE_EXCEEDED: context too large"),
+        ),
+    ):
+        res = ae._invoke_agy_agent("Auditar", tmp_path, "seguranca_pathguard", "agent_seg_01")
+
+    assert res is None
+    act = bus.get_agent_activity("agent_seg_01")
+    assert act is not None
+    assert act["state"] == "alerta"
+    assert "rc=3" in act["step"]
+    assert "DEADLINE_EXCEEDED" in act["detail"]
+    reset_default_bus()

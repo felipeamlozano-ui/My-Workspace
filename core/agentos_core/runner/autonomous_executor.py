@@ -430,32 +430,102 @@ def _iter_project_dirs(roots: Sequence[Path], max_depth: int = 2) -> List[Path]:
     return depth1 + depth2
 
 
+def _score_project_dir(entry: Path, depth_rank: int = 0, in_primary_root: bool = False) -> tuple[int, int]:
+    """Score a candidate project directory so real codebases beat empty/stub folders."""
+    score = 0
+    if (entry / ".git").exists():
+        score += 50
+    if (entry / "graphify-out").exists():
+        score += 35
+
+    code_subdirs = ("src", "core", "app", "lib", "scripts", "assets", "scenes", "js", "py", "server", "client")
+    if any((entry / sub).is_dir() for sub in code_subdirs):
+        score += 20
+
+    manifests = ("package.json", "pyproject.toml", "requirements.txt", "project.godot", "Cargo.toml", "go.mod")
+    if any((entry / mf).is_file() for mf in manifests):
+        score += 15
+
+    src_count = 0
+    try:
+        for walk_root, dirs, fnames in os.walk(entry):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+            for fn in fnames:
+                if Path(fn).suffix.lower() in SOURCE_EXTENSIONS or fn.lower().endswith(".gd"):
+                    src_count += 1
+                    if src_count >= 40:
+                        break
+            if src_count >= 40:
+                break
+    except OSError:
+        pass
+
+    score += src_count
+
+    if in_primary_root and (src_count > 0 or (entry / ".git").exists()):
+        score += 200
+
+    # Penalize stub folders that only contain .agents / AGENTS.md and zero source code
+    if src_count == 0 and not (entry / ".git").exists() and not (entry / "graphify-out").exists():
+        score -= 25
+
+    return score, -depth_rank
+
+
 def _find_local_project(candidates: Sequence[str], roots: Sequence[Path]) -> Optional[Path]:
-    """Find a local project directory matching any normalized candidate (depth 1-2)."""
+    """Find the best local project directory matching any normalized candidate (depth 1-2)."""
     if not candidates:
         return None
+
+    primary_root = roots[0] if roots else None
+
+    def _is_in_primary(p: Path) -> bool:
+        if primary_root is None:
+            return False
+        try:
+            p.resolve().relative_to(primary_root.resolve())
+            return True
+        except ValueError:
+            return False
+
+    exact_matches: List[tuple[Path, int]] = []
 
     # Check if any root itself matches (e.g. repo_root is agentic-os)
     for root in roots:
         if _normalize_name(root.name) in candidates:
-            return root
+            exact_matches.append((root, 0))
 
     dirs = _iter_project_dirs(roots, max_depth=2)
 
-    # Exact normalized match (depth 1 precedes depth 2 due to _iter_project_dirs ordering)
-    for entry in dirs:
+    for idx, entry in enumerate(dirs):
         if _normalize_name(entry.name) in candidates:
-            return entry
+            exact_matches.append((entry, idx + 1))
+
+    if exact_matches:
+        best_path, _ = max(
+            exact_matches,
+            key=lambda item: _score_project_dir(item[0], item[1], _is_in_primary(item[0])),
+        )
+        return best_path
 
     # High-similarity fuzzy match (difflib >= 0.86) on directory names, never arbitrary substrings
     import difflib
 
+    fuzzy_matches: List[tuple[Path, int]] = []
     long_candidates = [c for c in candidates if len(c) >= 5]
     if long_candidates:
-        for entry in dirs:
+        for idx, entry in enumerate(dirs):
             norm = _normalize_name(entry.name)
             if any(difflib.SequenceMatcher(None, c, norm).ratio() >= 0.86 for c in long_candidates):
-                return entry
+                fuzzy_matches.append((entry, idx + 1))
+
+    if fuzzy_matches:
+        best_path, _ = max(
+            fuzzy_matches,
+            key=lambda item: _score_project_dir(item[0], item[1], _is_in_primary(item[0])),
+        )
+        return best_path
+
     return None
 
 
@@ -513,6 +583,30 @@ DEPARTMENT_PERSONAS = {
         "Finanças & Custos",
         "Analise economia interna, custos de execução e métricas financeiras.",
     ),
+    "comunicacao_formatacao": (
+        "Comunicação & Formatação (Prédio 2)",
+        "Consolide achados sem duplicação em relatório executivo limpo para WhatsApp.",
+    ),
+    "qa_testes_continuos": (
+        "QA, Pytest & Regressão (Prédio 2)",
+        "Verifique cobertura de testes, casos de borda e regressões.",
+    ),
+    "dados_analytics": (
+        "Dados, Graphify & Analytics (Prédio 2)",
+        "Analise grafos de dependência, métricas e logs estruturados.",
+    ),
+    "devops_deploy": (
+        "DevOps, Docker & Infra (Prédio 2)",
+        "Analise containers, pipelines, variáveis de ambiente e hardening de infraestrutura.",
+    ),
+    "integracoes_externas": (
+        "Integrações Externas (Prédio 2)",
+        "Analise integrações com Drive, GitHub, APIs e webhooks.",
+    ),
+    "pesquisa_estrategia": (
+        "Pesquisa Web & Estratégia (Prédio 2)",
+        "Sintetize referências externas, benchmarks e plano de ação.",
+    ),
 }
 
 
@@ -561,9 +655,22 @@ def _invoke_agy_agent(
     agy_bin = _find_agy_cli()
     if not agy_bin:
         return None
+
+    from agentos_core.orchestrator.agent_bus import get_default_bus, resolve_building_for_department
+
+    bus = get_default_bus()
+    bldg = resolve_building_for_department(department)
     dept_label, dept_role = DEPARTMENT_PERSONAS.get(
         department,
         (department, "Execute a análise técnica solicitada com base nos arquivos reais."),
+    )
+    bus.set_agent_activity(
+        agent_id=agent_id,
+        department=department,
+        building=bldg,
+        step=f"Executando {dept_label}",
+        detail=f"Alvo: {target_dir.name if target_dir else 'workspace'}",
+        state="execucao",
     )
     full_prompt = (
         f"[Agente: {agent_id} | Departamento: {dept_label}]\n"
@@ -579,7 +686,7 @@ def _invoke_agy_agent(
         "--output-format",
         "text",
         "--print-timeout",
-        "90s",
+        "150s",
         "--disable-slash-commands",
     ]
     if target_dir and target_dir.exists():
@@ -592,14 +699,58 @@ def _invoke_agy_agent(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=95,
+            timeout=160,
             check=False,
         )
         out = (proc.stdout or "").strip()
+        err = (proc.stderr or "").strip()
         if proc.returncode == 0 and out:
+            bus.set_agent_activity(
+                agent_id=agent_id,
+                department=department,
+                building=bldg,
+                step="Análise concluída",
+                detail=f"{len(out)} chars produzidos (rc=0)",
+                state="repouso",
+            )
             return out
-    except Exception:
-        pass
+
+        err_summary = err[:280] if err else "stdout vazio"
+        logger.warning(
+            "agy CLI failed for %s (%s): rc=%s stderr=%s",
+            agent_id,
+            department,
+            proc.returncode,
+            err_summary,
+        )
+        bus.set_agent_activity(
+            agent_id=agent_id,
+            department=department,
+            building=bldg,
+            step=f"Falha CLI (rc={proc.returncode})",
+            detail=err_summary,
+            state="alerta",
+        )
+    except subprocess.TimeoutExpired as exc:
+        logger.warning("agy CLI timeout for %s (%s): %s", agent_id, department, exc)
+        bus.set_agent_activity(
+            agent_id=agent_id,
+            department=department,
+            building=bldg,
+            step="Timeout CLI (160s)",
+            detail=str(exc)[:240],
+            state="alerta",
+        )
+    except Exception as exc:
+        logger.warning("agy CLI exception for %s (%s): %s", agent_id, department, exc)
+        bus.set_agent_activity(
+            agent_id=agent_id,
+            department=department,
+            building=bldg,
+            step="Erro ao invocar CLI",
+            detail=str(exc)[:240],
+            state="alerta",
+        )
     return None
 
 
@@ -614,8 +765,27 @@ def _run_alfred_parallel_delegation(
         return None
 
     from concurrent.futures import ThreadPoolExecutor
+    from agentos_core.channels.formatter_agent import format_whatsapp_report
+    from agentos_core.orchestrator.agent_bus import get_default_bus, resolve_building_for_department
+    from agentos_core.orchestrator.mcp_context import build_mcp_project_context
 
-    task_prompt = prompt if not context_hint else f"{prompt}\n\nContexto técnico prévio:\n{context_hint[:1000]}"
+    bus = get_default_bus()
+    mcp_ctx = build_mcp_project_context(target_dir, prompt, bus=bus) if target_dir and target_dir.exists() else {}
+    mcp_summary = str(mcp_ctx.get("summary_text") or "").strip()
+
+    combined_context_parts = [p for p in (mcp_summary, context_hint.strip()) if p]
+    combined_context = "\n\n".join(combined_context_parts)[:3500]
+    task_prompt = prompt if not combined_context else f"{prompt}\n\nContexto técnico prévio (MCP):\n{combined_context}"
+
+    bus.post_message(
+        from_agent="agent_alfred_01",
+        to_agent=",".join(departments),
+        channel="#diretoria",
+        content=f"Delegando em paralelo para {len(departments)} departamentos: {', '.join(departments)}",
+        from_building="hq1",
+        to_building="hq1",
+        kind="handoff",
+    )
 
     def _run_one(dept_id: str) -> tuple[str, Optional[str]]:
         agent_name = f"agent_{dept_id}_01"
@@ -626,16 +796,30 @@ def _run_alfred_parallel_delegation(
         for dept_id, out in pool.map(_run_one, departments):
             if out:
                 label = DEPARTMENT_PERSONAS.get(dept_id, (dept_id, ""))[0]
-                results.append((label, out.strip()))
+                clean_out = out.strip()
+                results.append((label, clean_out))
+                bus.post_message(
+                    from_agent=f"agent_{dept_id}_01",
+                    to_agent="agent_comunicacao_formatacao_01",
+                    channel="#seguranca" if "seguranca" in dept_id else "#engenharia",
+                    content=clean_out[:800],
+                    from_building=resolve_building_for_department(dept_id),
+                    to_building="annex",
+                    kind="finding",
+                )
 
     if not results:
         return None
     if len(results) == 1:
         return f"🏛️ *{results[0][0]}*\n{results[0][1]}"
 
-    header = f"🏛️ *Alfred (Diretoria Central)* — Delegação paralela ({len(results)} departamentos):"
-    blocks = [f"*{label}:*\n{body}" for label, body in results]
-    return header + "\n\n" + "\n\n".join(blocks)
+    proj_name = target_dir.name if target_dir else "workspace"
+    return format_whatsapp_report(
+        project_name=proj_name,
+        project_dir=target_dir,
+        department_outputs=results,
+        bus=bus,
+    )
 
 
 def _check_github_cli(candidates: Sequence[str]) -> Optional[str]:

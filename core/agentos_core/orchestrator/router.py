@@ -351,6 +351,68 @@ _BROWSER_TERMS: tuple[str, ...] = (
 )
 
 
+_ARQUITETURA_MCP_TERMS: tuple[str, ...] = (
+    "mcp",
+    "graphify",
+    "grafo",
+    "arquitetura",
+    "contexto",
+    "obsidian",
+    "vault",
+)
+
+_FORMATACAO_TERMS: tuple[str, ...] = (
+    "formatar",
+    "formatacao",
+    "relatorio executivo",
+    "resumo whatsapp",
+    "deduplicar",
+)
+
+_INTEGRACOES_TERMS: tuple[str, ...] = (
+    "google drive",
+    "gdrive",
+    "notion",
+    "slack",
+    "jira",
+    "integracao",
+    "integracoes",
+)
+
+_QA_TESTES_TERMS: tuple[str, ...] = (
+    "regressao",
+    "qa",
+    "cobertura",
+    "coverage",
+    "e2e",
+    "suite de testes",
+)
+
+_DADOS_ANALYTICS_TERMS: tuple[str, ...] = (
+    "analytics",
+    "metricas",
+    "dashboard",
+    "estatisticas",
+)
+
+_DEVOPS_DEPLOY_TERMS: tuple[str, ...] = (
+    "kubernetes",
+    "k8s",
+    "ci/cd",
+    "pipeline",
+    "terraform",
+    "nginx",
+)
+
+_PESQUISA_ESTRATEGIA_TERMS: tuple[str, ...] = (
+    "pesquisa web",
+    "benchmark",
+    "concorrente",
+    "mercado",
+    "roadmap",
+)
+
+
 def _compile_browser_pattern(terms: tuple[str, ...]) -> re.Pattern[str]:
     escaped = [re.escape(t) for t in sorted(terms, key=len, reverse=True)]
     return re.compile(r"\bhttps?://|\b(?:" + "|".join(escaped) + r")\b")
@@ -362,6 +424,13 @@ _DEPARTMENT_SPECS: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
     ("recepcao_waha", "agent_whatsapp_01", "comunicacao", _compile_word_pattern(_RECEPCAO_WAHA_TERMS)),
     ("automacao_dispositivos", "agent_iot_01", "dispositivos", _compile_word_pattern(_DISPOSITIVOS_TERMS)),
     ("engenharia_projetos", "agent_eng_01", "engenharia", _compile_word_pattern(_ENGENHARIA_TERMS)),
+    ("arquitetura_mcp", "agent_mcp_01", "arquitetura", _compile_word_pattern(_ARQUITETURA_MCP_TERMS)),
+    ("comunicacao_formatacao", "agent_fmt_01", "comunicacao", _compile_word_pattern(_FORMATACAO_TERMS)),
+    ("integracoes_externas", "agent_int_01", "integracoes", _compile_word_pattern(_INTEGRACOES_TERMS)),
+    ("qa_testes_continuos", "agent_qa_01", "qa", _compile_word_pattern(_QA_TESTES_TERMS)),
+    ("dados_analytics", "agent_dados_01", "dados", _compile_word_pattern(_DADOS_ANALYTICS_TERMS)),
+    ("devops_deploy", "agent_devops_01", "infra", _compile_word_pattern(_DEVOPS_DEPLOY_TERMS)),
+    ("pesquisa_estrategia", "agent_pesq_01", "estrategia", _compile_word_pattern(_PESQUISA_ESTRATEGIA_TERMS)),
 )
 
 

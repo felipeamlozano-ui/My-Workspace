@@ -49,7 +49,9 @@ from agentos_core.approvals.broker import (
 )
 from agentos_core.approvals.plan_hash import compute_plan_hash
 from agentos_core.bridge.execution_bridge import ExecutionBridge
+from agentos_core.channels.formatter_agent import chunk_whatsapp_message
 from agentos_core.channels.waha import WahaChannelAdapter
+from agentos_core.orchestrator.agent_bus import get_default_bus, resolve_building_for_department
 from agentos_core.orchestrator.router import classify_and_route
 from agentos_core.orchestrator.state_machine import (
     TaskOrchestrator,
@@ -180,6 +182,66 @@ CANONICAL_DEPARTMENTS = [
 
 TOTAL_HQ_AGENTS = sum(d["agent_count"] for d in CANONICAL_DEPARTMENTS)  # 60
 
+ANNEX_DEPARTMENTS = [
+    {
+        "id": "comunicacao_formatacao",
+        "name": "Formatação & Relatórios WhatsApp",
+        "floor": "terreo",
+        "floor_index": 0,
+        "floor_label": "Térreo",
+        "agent_count": 6,
+        "default_project": "tupilingo",
+    },
+    {
+        "id": "integracoes_externas",
+        "name": "Integrações Externas (Drive, GitHub & APIs)",
+        "floor": "terreo",
+        "floor_index": 0,
+        "floor_label": "Térreo",
+        "agent_count": 6,
+        "default_project": "taskosaur",
+    },
+    {
+        "id": "qa_testes_continuos",
+        "name": "QA, Pytest & Regressão",
+        "floor": "andar_1",
+        "floor_index": 1,
+        "floor_label": "1º andar",
+        "agent_count": 6,
+        "default_project": "agrosense",
+    },
+    {
+        "id": "dados_analytics",
+        "name": "Dados, Graphify & Analytics",
+        "floor": "andar_1",
+        "floor_index": 1,
+        "floor_label": "1º andar",
+        "agent_count": 6,
+        "default_project": "coffeinsight",
+    },
+    {
+        "id": "devops_deploy",
+        "name": "DevOps, Docker & Infra",
+        "floor": "andar_2",
+        "floor_index": 2,
+        "floor_label": "2º andar",
+        "agent_count": 6,
+        "default_project": "ruinrunner",
+    },
+    {
+        "id": "pesquisa_estrategia",
+        "name": "Pesquisa Web & Estratégia",
+        "floor": "andar_2",
+        "floor_index": 2,
+        "floor_label": "2º andar",
+        "agent_count": 6,
+        "default_project": "jogoespanhol",
+    },
+]
+
+TOTAL_ANNEX_AGENTS = sum(d["agent_count"] for d in ANNEX_DEPARTMENTS)  # 36
+TOTAL_CAMPUS_AGENTS = TOTAL_HQ_AGENTS + TOTAL_ANNEX_AGENTS  # 96
+
 
 def map_task_to_visual_state(status: TaskState) -> str:
     """Map TaskState to one of the 4 canonical visual states (Etapa 28.1).
@@ -242,6 +304,7 @@ class VibecraftServerState:
             api_key=os.environ.get("WAHA_API_KEY"),
         )
         self._seen_waha_msg_ids: set[str] = set()
+        self.agent_bus = get_default_bus(vault_dir=self.vault_dir)
         self._lock = threading.RLock()
 
     def get_findings_count(self) -> int:
@@ -353,7 +416,12 @@ class VibecraftServerState:
         if not self.owner_whatsapp_jid or not text.strip():
             return False
         try:
-            return self.waha_adapter.send_message(self.owner_whatsapp_jid, text)
+            chunks = chunk_whatsapp_message(text, max_chars=3500)
+            ok = True
+            for chunk in chunks:
+                if not self.waha_adapter.send_message(self.owner_whatsapp_jid, chunk):
+                    ok = False
+            return ok
         except Exception as exc:
             logger.warning("Owner WhatsApp notification failed: %s", exc)
             return False
@@ -533,10 +601,11 @@ class VibecraftServerState:
             st_map = {s: "repouso" for s in CANONICAL_STATION_IDS}
             st_counts = {s: 0 for s in CANONICAL_STATION_IDS}
 
-            # Department state tracking
-            dept_states = {d["id"]: "repouso" for d in CANONICAL_DEPARTMENTS}
-            dept_active_counts = {d["id"]: 0 for d in CANONICAL_DEPARTMENTS}
-            dept_waiting_counts = {d["id"]: 0 for d in CANONICAL_DEPARTMENTS}
+            # Department state tracking (HQ 1 + Annex)
+            all_dept_defs = CANONICAL_DEPARTMENTS + ANNEX_DEPARTMENTS
+            dept_states = {d["id"]: "repouso" for d in all_dept_defs}
+            dept_active_counts = {d["id"]: 0 for d in all_dept_defs}
+            dept_waiting_counts = {d["id"]: 0 for d in all_dept_defs}
 
             working_tasks_count = 0
             waiting_approval_count = 0
@@ -651,8 +720,8 @@ class VibecraftServerState:
                         "id": "terreo",
                         "index": 0,
                         "label": "Térreo",
-                        "departments": ["recepcao_waha", "automacao_dispositivos", "suporte_outbox"],
-                        "agent_count": 18,
+                        "departments": ["recepcao_waha", "automacao_dispositivos", "suporte_outbox", "navegacao_browser"],
+                        "agent_count": 22,
                     },
                     {
                         "id": "andar_1",
@@ -675,13 +744,85 @@ class VibecraftServerState:
                 "departments": departments_list,
             }
 
+            annex_departments_payload = {}
+            annex_departments_list = []
+            for d in ANNEX_DEPARTMENTS:
+                d_id = d["id"]
+                d_entry = {
+                    "id": d_id,
+                    "name": d["name"],
+                    "floor": d["floor"],
+                    "floor_index": d["floor_index"],
+                    "floor_label": d["floor_label"],
+                    "agent_count": d["agent_count"],
+                    "default_project": d["default_project"],
+                    "building": "annex",
+                    "state": dept_states[d_id],
+                    "active_tasks": dept_active_counts[d_id],
+                    "waiting_approval": dept_waiting_counts[d_id],
+                }
+                annex_departments_payload[d_id] = d_entry
+                annex_departments_list.append(d_entry)
+
+            annex_building_payload = {
+                "id": "annex",
+                "name": "AGENTIC ANNEX",
+                "floors": [
+                    {
+                        "id": "terreo",
+                        "index": 0,
+                        "label": "Térreo",
+                        "departments": ["comunicacao_formatacao", "integracoes_externas"],
+                        "agent_count": 12,
+                    },
+                    {
+                        "id": "andar_1",
+                        "index": 1,
+                        "label": "1º andar",
+                        "departments": ["qa_testes_continuos", "dados_analytics"],
+                        "agent_count": 12,
+                    },
+                    {
+                        "id": "andar_2",
+                        "index": 2,
+                        "label": "2º andar",
+                        "departments": ["devops_deploy", "pesquisa_estrategia"],
+                        "agent_count": 12,
+                    },
+                ],
+                "total_floors": 3,
+                "total_departments": len(ANNEX_DEPARTMENTS),
+                "total_agents": TOTAL_ANNEX_AGENTS,
+                "departments": annex_departments_list,
+            }
+
+            buildings_payload = [
+                {
+                    "id": "hq1",
+                    **building_payload,
+                },
+                annex_building_payload,
+            ]
+
             return {
                 "status": "online",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "stations": stations_payload,
                 "building": building_payload,
+                "buildings": buildings_payload,
                 "departments": departments_payload,
+                "annex_departments": annex_departments_payload,
                 "agents_summary": agents_summary,
+                "campus_summary": {
+                    "total_buildings": 2,
+                    "total_departments": len(CANONICAL_DEPARTMENTS) + len(ANNEX_DEPARTMENTS),
+                    "total_agents": TOTAL_CAMPUS_AGENTS,
+                    "hq_agents": TOTAL_HQ_AGENTS,
+                    "annex_agents": TOTAL_ANNEX_AGENTS,
+                },
+                "agents_activity": self.agent_bus.get_agents_activity(),
+                "agent_messages": self.agent_bus.get_messages(limit=40),
+                "inter_building_links": self.agent_bus.get_inter_building_links(limit=20),
                 "commands": list(self.command_history[-50:]),
                 "command_history": list(self.command_history[-50:]),
                 "hud": {
@@ -690,6 +831,7 @@ class VibecraftServerState:
                     "findings_count": self.get_findings_count(),
                     "execution_bridge": "active",
                     "total_agents": TOTAL_HQ_AGENTS,
+                    "campus_total_agents": TOTAL_CAMPUS_AGENTS,
                     "working_agents": working_agents,
                     "waiting_approval": waiting_agents,
                 },
@@ -888,6 +1030,26 @@ class VibecraftServerState:
             }
             self.command_history.append(cmd_entry)
 
+            self.agent_bus.set_agent_activity(
+                agent_id=norm_agent_id,
+                department=norm_dept,
+                building=resolve_building_for_department(norm_dept),
+                step="Aguardando aprovação HITL",
+                detail=mask_secrets(clean_prompt)[:160],
+                state="espera",
+                task_id=task_id,
+            )
+            self.agent_bus.post_message(
+                from_agent="agent_whatsapp_01",
+                to_agent=norm_agent_id,
+                channel="#diretoria",
+                content=f"Nova diretriz enfileirada ({norm_project}): {mask_secrets(clean_prompt)[:140]}",
+                from_building="hq1",
+                to_building=resolve_building_for_department(norm_dept),
+                task_id=task_id,
+                kind="handoff",
+            )
+
             emit_telemetry_event(
                 "command_dispatched",
                 task_id=task_id,
@@ -966,6 +1128,15 @@ class VibecraftServerState:
                         worker_id=worker_id,
                         ttl_seconds=300.0,
                     )
+                    self.agent_bus.set_agent_activity(
+                        agent_id=agent,
+                        department=dept,
+                        building=resolve_building_for_department(dept),
+                        step="Executando tarefa aprovada",
+                        detail=prompt_text[:160],
+                        state="execucao",
+                        task_id=task_id,
+                    )
                     emit_telemetry_event(
                         "execution_started",
                         task_id=task_id,
@@ -991,6 +1162,15 @@ class VibecraftServerState:
                         worker_id=worker_id,
                         result_metadata={"output_preview": out_clean[:500]},
                     )
+                    self.agent_bus.set_agent_activity(
+                        agent_id=agent,
+                        department=dept,
+                        building=resolve_building_for_department(dept),
+                        step="Execução concluída",
+                        detail=f"{len(out_clean)} chars produzidos",
+                        state="repouso",
+                        task_id=task_id,
+                    )
                     emit_telemetry_event(
                         "execution_completed",
                         task_id=task_id,
@@ -1012,7 +1192,7 @@ class VibecraftServerState:
                         icon = "✅" if final_st == "completed" else "ℹ️"
                         msg = f"{icon} Tarefa `{task_id[-8:]}` finalizada (`{final_st}`)."
                         if out_clean:
-                            msg += f"\n\n{out_clean[:3500]}"
+                            msg += f"\n\n{out_clean}"
                         self.notify_owner_whatsapp(msg)
                 except Exception as exc:
                     logger.error("Background task execution error on %s: %s", task_id, exc)
@@ -1094,6 +1274,39 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/office/state":
             data = self.server_state.get_consolidated_state()
+            payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_cors_headers()
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        if path == "/api/office/messages":
+            data = {
+                "messages": self.server_state.agent_bus.get_messages(limit=60),
+                "inter_building_links": self.server_state.agent_bus.get_inter_building_links(limit=30),
+                "agents_activity": self.server_state.agent_bus.get_agents_activity(),
+            }
+            payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_cors_headers()
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        if path.startswith("/api/office/agent/"):
+            agent_id = unquote(path[len("/api/office/agent/"):]).strip("/")
+            activity = self.server_state.agent_bus.get_agent_activity(agent_id)
+            messages = self.server_state.agent_bus.get_messages(limit=30, agent_id=agent_id)
+            data = {
+                "agent_id": agent_id,
+                "activity": activity,
+                "messages": messages,
+            }
             payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")

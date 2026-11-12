@@ -40,14 +40,15 @@
   const FLOOR_HEIGHT = 4.2;
   const BUILDING_WIDTH = 34;
   const BUILDING_DEPTH = 22;
+  const ANNEX_OFFSET_X = 46;
 
   const FLOOR_META = {
     fachada: {
       id: "fachada",
       label: "Fachada",
       index: -1,
-      camTarget: { x: 0, y: 5.5, z: 2 },
-      camSpherical: { radius: 48, phi: 1.05, theta: 0.58 },
+      camTarget: { x: 20, y: 6.0, z: 2 },
+      camSpherical: { radius: 66, phi: 1.05, theta: 0.45 },
     },
     terreo: {
       id: "terreo",
@@ -72,6 +73,21 @@
       yBase: FLOOR_HEIGHT * 2,
       camTarget: { x: 0, y: FLOOR_HEIGHT * 2 + 1.2, z: 0 },
       camSpherical: { radius: 27, phi: 0.78, theta: 0.35 },
+    },
+  };
+
+  const BUILDING_VIEW_META = {
+    campus: {
+      camTarget: { x: 20, y: 6.0, z: 2 },
+      camSpherical: { radius: 66, phi: 1.05, theta: 0.45 },
+    },
+    hq1: {
+      camTarget: { x: 0, y: 5.5, z: 2 },
+      camSpherical: { radius: 46, phi: 1.05, theta: 0.58 },
+    },
+    annex: {
+      camTarget: { x: ANNEX_OFFSET_X, y: 5.5, z: 2 },
+      camSpherical: { radius: 46, phi: 1.05, theta: 0.58 },
     },
   };
 
@@ -137,12 +153,13 @@
       floorId: "terreo",
       floorIndex: 0,
       floorLabel: "Térreo",
+      building: "hq1",
       projectId: "taskosaur",
       color: "#3b82f6",
       accentHex: 0x3b82f6,
       floorStyle: "porcelain",
-      bounds: { xMin: 6.4, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
-      center: { x: 11.1, z: 0.0 },
+      bounds: { xMin: 6.4, xMax: 11.4, zMin: -9.5, zMax: 9.5 },
+      center: { x: 8.9, z: 0.0 },
       agentCount: 6,
       roles: [
         "Despachante Outbox GOV-014",
@@ -151,6 +168,28 @@
         "Operador de Filas",
         "Monitor de Entrega",
         "Suporte Operacional",
+      ],
+    },
+    {
+      id: "navegacao_browser",
+      name: "Navegação & Browser Local",
+      shortName: "Browser Local",
+      floorId: "terreo",
+      floorIndex: 0,
+      floorLabel: "Térreo",
+      building: "hq1",
+      projectId: "browser",
+      color: "#0ea5e9",
+      accentHex: 0x0ea5e9,
+      floorStyle: "wood",
+      bounds: { xMin: 11.4, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 13.6, z: 0.0 },
+      agentCount: 4,
+      roles: [
+        "Navegador Headless Local",
+        "Extrator DOM & Título",
+        "Controlador de Abas Visíveis",
+        "Guardião de URLs",
       ],
     },
 
@@ -162,13 +201,14 @@
       floorId: "andar_1",
       floorIndex: 1,
       floorLabel: "1º andar",
+      building: "hq1",
       projectId: "agrosense",
       color: "#2563eb",
       accentHex: 0x2563eb,
       floorStyle: "wood",
       bounds: { xMin: -12.0, xMax: 1.8, zMin: -9.5, zMax: 9.5 },
       center: { x: -5.1, z: 0.0 },
-      agentCount: 12,
+      agentCount: 10,
       roles: [
         "Líder Técnico AgroSense",
         "Engenheiro AgroSense IoT",
@@ -259,13 +299,14 @@
       floorStyle: "porcelain",
       bounds: { xMin: -12.0, xMax: -2.5, zMin: -9.5, zMax: 9.5 },
       center: { x: -7.25, z: 0.0 },
-      agentCount: 5,
+      agentCount: 6,
       roles: [
         "Guardião PathGuard GOV-004",
         "Verificador Criptográfico Ed25519",
         "Auditor RFC 8785 Plan Hash",
         "Inspetor Forense audit.jsonl",
         "Sentinela Anti-Replay GOV-009",
+        "Auditor de Cheats & Client-Trust",
       ],
     },
     {
@@ -297,18 +338,166 @@
       floorId: "andar_2",
       floorIndex: 2,
       floorLabel: "2º andar",
+      building: "hq1",
       projectId: "agrosense",
       color: "#a855f7",
       accentHex: 0xa855f7,
       floorStyle: "wood",
       bounds: { xMin: 6.8, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
       center: { x: 11.3, z: 0.0 },
-      agentCount: 4,
+      agentCount: 5,
       roles: [
         "Alfred — Chief Orchestrator",
         "Conselheiro Constitucional P1-P10",
         "Diretor de Estratégia Autônoma",
         "Coordenador de Missões Críticas",
+        "Supervisor de Delegação Paralela",
+      ],
+    },
+
+    // ==================== PRÉDIO 2: AGENTIC ANNEX (x = +46, 36 AGENTES) ====================
+    {
+      id: "comunicacao_formatacao",
+      name: "Formatação & Relatórios WhatsApp",
+      shortName: "Formatação WhatsApp",
+      floorId: "terreo",
+      floorIndex: 0,
+      floorLabel: "Térreo",
+      building: "annex",
+      projectId: "tupilingo",
+      color: "#22c55e",
+      accentHex: 0x22c55e,
+      floorStyle: "porcelain",
+      bounds: { xMin: -12.0, xMax: 1.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: -5.1, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Editor Executivo WhatsApp",
+        "Deduplicador de Achados",
+        "Classificador de Severidade",
+        "Chunker Sem-Cortes 3500c",
+        "Curador de Citações file:line",
+        "Despachante WAHA Sequencial",
+      ],
+    },
+    {
+      id: "integracoes_externas",
+      name: "Integrações Externas (Drive, GitHub & APIs)",
+      shortName: "Integrações & APIs",
+      floorId: "terreo",
+      floorIndex: 0,
+      floorLabel: "Térreo",
+      building: "annex",
+      projectId: "taskosaur",
+      color: "#06b6d4",
+      accentHex: 0x06b6d4,
+      floorStyle: "wood",
+      bounds: { xMin: 1.8, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 8.8, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Conector GitHub CLI",
+        "Sincronizador Google Drive",
+        "Gateway Webhooks Externos",
+        "Monitor de Rate-Limit",
+        "Adaptador REST/GraphQL",
+        "Auditor de Credenciais OAuth",
+      ],
+    },
+    {
+      id: "qa_testes_continuos",
+      name: "QA, Pytest & Regressão",
+      shortName: "QA & Pytest",
+      floorId: "andar_1",
+      floorIndex: 1,
+      floorLabel: "1º andar",
+      building: "annex",
+      projectId: "agrosense",
+      color: "#3b82f6",
+      accentHex: 0x3b82f6,
+      floorStyle: "wood",
+      bounds: { xMin: -12.0, xMax: 1.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: -5.1, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Executor Pytest Contínuo",
+        "Caçador de Regressões",
+        "Analista de Edge Cases",
+        "Validador de Contratos API",
+        "Inspetor de Cobertura",
+        "Engenheiro E2E Browser",
+      ],
+    },
+    {
+      id: "dados_analytics",
+      name: "Dados, Graphify & Analytics",
+      shortName: "Dados & Graphify",
+      floorId: "andar_1",
+      floorIndex: 1,
+      floorLabel: "1º andar",
+      building: "annex",
+      projectId: "coffeinsight",
+      color: "#a855f7",
+      accentHex: 0xa855f7,
+      floorStyle: "porcelain",
+      bounds: { xMin: 1.8, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 8.8, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Minerador Graphify AST",
+        "Analista de Telemetria JSONL",
+        "Detector de God-Nodes",
+        "Engenheiro de Métricas",
+        "Correlacionador de Logs",
+        "Sintetizador de Dashboards",
+      ],
+    },
+    {
+      id: "devops_deploy",
+      name: "DevOps, Docker & Infra",
+      shortName: "DevOps & Docker",
+      floorId: "andar_2",
+      floorIndex: 2,
+      floorLabel: "2º andar",
+      building: "annex",
+      projectId: "ruinrunner",
+      color: "#f97316",
+      accentHex: 0xf97316,
+      floorStyle: "porcelain",
+      bounds: { xMin: -12.0, xMax: 1.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: -5.1, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Orquestrador Docker",
+        "Auditor de Portas & Loopback",
+        "Engenheiro CI/CD",
+        "Supervisor de Processos",
+        "Hardening de Containers",
+        "Monitor de Recursos Host",
+      ],
+    },
+    {
+      id: "pesquisa_estrategia",
+      name: "Pesquisa Web & Estratégia",
+      shortName: "Pesquisa & Estratégia",
+      floorId: "andar_2",
+      floorIndex: 2,
+      floorLabel: "2º andar",
+      building: "annex",
+      projectId: "jogoespanhol",
+      color: "#ec4899",
+      accentHex: 0xec4899,
+      floorStyle: "wood",
+      bounds: { xMin: 1.8, xMax: 15.8, zMin: -9.5, zMax: 9.5 },
+      center: { x: 8.8, z: 0.0 },
+      agentCount: 6,
+      roles: [
+        "Pesquisador Web & Docs",
+        "Analista de Benchmarks",
+        "Arquiteto de Roadmap",
+        "Curador de Referências",
+        "Estrategista de Produto",
+        "Sintetizador Executivo",
       ],
     },
   ];
@@ -334,15 +523,23 @@
 
   const appState = {
     currentFloor: "fachada", // 'fachada' | 'terreo' | 'andar_1' | 'andar_2'
+    currentBuilding: "campus", // 'campus' | 'hq1' | 'annex'
     selectedDeptId: null,
     selectedAgentId: null,
     hoveredAgentId: null,
     userToggledLiveFeed: false,
-    agents: [], // 56 agent records + 3D references
+    agents: [], // 96 agent records (60 HQ1 + 36 Annex) + 3D references
     departmentsMap: {},
     cars: [], // Moving low-poly traffic cars
-    floorGroups: {}, // 0, 1, 2 -> THREE.Group
+    floorGroups: {}, // HQ1 0, 1, 2 -> THREE.Group
+    annexFloorGroups: {}, // Annex 0, 1, 2 -> THREE.Group
     roofGroup: null,
+    annexRoofGroup: null,
+    skybridgeGroup: null,
+    skybridgeCurve: null,
+    skybridgePulses: [],
+    agentMessages: [],
+    interBuildingLinks: [],
     facadeShellGroup: null,
     pickables: [], // Meshes for Raycaster clicking
     roomBanners: [], // Projected HTML room banners
@@ -764,27 +961,117 @@
     DEPARTMENTS_CONFIG.forEach((dept) => {
       appState.departmentsMap[dept.id] = {
         ...dept,
+        building: dept.building || "hq1",
         agents: [],
       };
     });
 
-    // Build each of the 3 floors (0 = Térreo, 1 = 1º andar, 2 = 2º andar)
+    // Build HQ 1 (x = 0)
     for (let floorIdx = 0; floorIdx < 3; floorIdx++) {
-      const floorGroup = buildSingleFloor(floorIdx);
+      const floorGroup = buildSingleFloor(floorIdx, "hq1", 0);
       appState.floorGroups[floorIdx] = floorGroup;
       scene.add(floorGroup);
     }
 
-    // Build Rooftop (Solar panels, wooden lounge terrace with umbrellas, 3D AGENTIC HQ sign)
-    appState.roofGroup = buildRooftop();
+    appState.roofGroup = buildRooftop("AGENTIC HQ", 0);
     scene.add(appState.roofGroup);
+
+    // Build Prédio 2: AGENTIC ANNEX (x = +46)
+    for (let floorIdx = 0; floorIdx < 3; floorIdx++) {
+      const annexFloor = buildSingleFloor(floorIdx, "annex", ANNEX_OFFSET_X);
+      appState.annexFloorGroups[floorIdx] = annexFloor;
+      scene.add(annexFloor);
+    }
+
+    appState.annexRoofGroup = buildRooftop("AGENTIC ANNEX", ANNEX_OFFSET_X);
+    scene.add(appState.annexRoofGroup);
+
+    // Build 3D Glass Skybridge connecting HQ 1 (x=+17) and Prédio 2 (x=+29)
+    appState.skybridgeGroup = buildSkybridge();
+    scene.add(appState.skybridgeGroup);
   }
 
-  function buildSingleFloor(floorIdx) {
+  function buildSkybridge() {
+    const bridgeGroup = new THREE.Group();
+    bridgeGroup.name = "Skybridge_HQ1_Annex";
+
+    const startX = BUILDING_WIDTH / 2; // +17
+    const endX = ANNEX_OFFSET_X - BUILDING_WIDTH / 2; // +29
+    const span = endX - startX; // 12
+    const midX = (startX + endX) / 2; // +23
+    const yBridge = FLOOR_HEIGHT + 0.15;
+
+    // Steel floor deck
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(span + 0.6, 0.25, 3.6),
+      new THREE.MeshLambertMaterial({ color: 0x334155 })
+    );
+    deck.position.set(midX, yBridge, 0);
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    bridgeGroup.add(deck);
+
+    // Glass tunnel walls + roof
+    const glassMat = new THREE.MeshPhongMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.28,
+      shininess: 140,
+    });
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(span, 2.5, 0.08), glassMat);
+    frontGlass.position.set(midX, yBridge + 1.35, 1.75);
+    bridgeGroup.add(frontGlass);
+
+    const backGlass = new THREE.Mesh(new THREE.BoxGeometry(span, 2.5, 0.08), glassMat);
+    backGlass.position.set(midX, yBridge + 1.35, -1.75);
+    bridgeGroup.add(backGlass);
+
+    const roofGlass = new THREE.Mesh(new THREE.BoxGeometry(span, 0.08, 3.6), glassMat);
+    roofGlass.position.set(midX, yBridge + 2.65, 0);
+    bridgeGroup.add(roofGlass);
+
+    // CatmullRomCurve3 for animated inter-building message pulses
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(startX - 4, yBridge + 1.1, 0),
+      new THREE.Vector3(startX, yBridge + 1.1, 0),
+      new THREE.Vector3(midX, yBridge + 1.25, 0),
+      new THREE.Vector3(endX, yBridge + 1.1, 0),
+      new THREE.Vector3(endX + 4, yBridge + 1.1, 0),
+    ]);
+    appState.skybridgeCurve = curve;
+
+    const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.05, 8, false);
+    const tubeMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.45,
+    });
+    bridgeGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+
+    // Create 6 reusable message pulse spheres
+    for (let i = 0; i < 6; i++) {
+      const pulse = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 12, 12),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38bdf8 : 0xa855f7 })
+      );
+      pulse.visible = true;
+      bridgeGroup.add(pulse);
+      appState.skybridgePulses.push({
+        mesh: pulse,
+        t: i / 6,
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: 0.25 + (i % 3) * 0.08,
+      });
+    }
+
+    return bridgeGroup;
+  }
+
+  function buildSingleFloor(floorIdx, buildingId = "hq1", offsetX = 0) {
     const yBase = floorIdx * FLOOR_HEIGHT;
     const floorGroup = new THREE.Group();
-    floorGroup.name = `Floor_${floorIdx}`;
-    floorGroup.position.set(0, yBase, 0);
+    floorGroup.name = `${buildingId}_Floor_${floorIdx}`;
+    floorGroup.position.set(offsetX, yBase, 0);
 
     // 1. Structural Concrete Slab & White Perimeter Rim
     const slabGeo = new THREE.BoxGeometry(BUILDING_WIDTH, 0.28, BUILDING_DEPTH);
@@ -818,9 +1105,11 @@
     buildFloorExteriorCurtain(floorGroup, floorIdx === 0);
 
     // 4. Department Rooms, Warm Wood Flooring, Internal Glass Partitions, Desks & Agents
-    const floorDepts = DEPARTMENTS_CONFIG.filter((d) => d.floorIndex === floorIdx);
+    const floorDepts = DEPARTMENTS_CONFIG.filter(
+      (d) => d.floorIndex === floorIdx && (d.building || "hq1") === buildingId
+    );
     floorDepts.forEach((dept) => {
-      buildDepartmentRoom(floorGroup, dept, yBase);
+      buildDepartmentRoom(floorGroup, dept, yBase, offsetX);
     });
 
     return floorGroup;
@@ -918,11 +1207,12 @@
     }
   }
 
-  function buildDepartmentRoom(floorGroup, dept, yBase) {
+  function buildDepartmentRoom(floorGroup, dept, yBase, offsetX = 0) {
     const w = dept.bounds.xMax - dept.bounds.xMin;
     const d = dept.bounds.zMax - dept.bounds.zMin;
     const cx = dept.center.x;
     const cz = dept.center.z;
+    const worldCx = offsetX + cx;
 
     // 1. Warm Wood-Floored Room Surface or Colored Accent Trim
     if (dept.floorStyle === "wood") {
@@ -978,7 +1268,7 @@
       deptId: dept.id,
       floorId: dept.floorId,
       floorIndex: dept.floorIndex,
-      worldPos: new THREE.Vector3(cx, yBase + 3.35, cz - 2.5),
+      worldPos: new THREE.Vector3(worldCx, yBase + 3.35, cz - 2.5),
       el: null,
     });
 
@@ -1061,7 +1351,7 @@
         walkRangeX: w * 0.64,
         walkSpeed: 0.7 + (globalIdx % 4) * 0.2,
         walkPhase: globalIdx * 1.1,
-        deskWorldPos: new THREE.Vector3(deskX, yBase + 0.2, deskZ),
+        deskWorldPos: new THREE.Vector3(offsetX + deskX, yBase + 0.2, deskZ),
         seatLocalPos: basePos,
         floorYBase: yBase,
         meshGroup: agentObj.group,
@@ -1203,11 +1493,11 @@
     return { group, leftArm, rightArm, leftLeg, rightLeg, head, halo };
   }
 
-  function buildRooftop() {
+  function buildRooftop(signTitle = "AGENTIC HQ", offsetX = 0) {
     const yRoof = FLOOR_HEIGHT * 3;
     const roofGroup = new THREE.Group();
-    roofGroup.name = "Rooftop";
-    roofGroup.position.set(0, yRoof, 0);
+    roofGroup.name = `Rooftop_${signTitle}`;
+    roofGroup.position.set(offsetX, yRoof, 0);
 
     // Main Roof Slab + Parapet Wall
     const roofSlab = new THREE.Mesh(
@@ -1272,7 +1562,7 @@
     signBacking.position.set(0, 1.35, BUILDING_DEPTH / 2 - 0.3);
     roofGroup.add(signBacking);
 
-    const signTex = createRooftopSignTexture("AGENTIC HQ");
+    const signTex = createRooftopSignTexture(signTitle);
     const signFront = new THREE.Mesh(
       new THREE.PlaneGeometry(15.1, 1.9),
       new THREE.MeshBasicMaterial({ map: signTex })
@@ -1338,6 +1628,28 @@
   // 6. FLOOR CUTAWAY SYSTEM & CAMERA GLIDE (`Fachada` | `Térreo` | `1º` | `2º`)
   // ---------------------------------------------------------------------------
 
+  function setBuildingView(bldgKey) {
+    if (!BUILDING_VIEW_META[bldgKey]) bldgKey = "campus";
+    appState.currentBuilding = bldgKey;
+
+    document.querySelectorAll(".bldg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.building === bldgKey);
+    });
+
+    const bMeta = BUILDING_VIEW_META[bldgKey];
+    if (appState.currentFloor === "fachada") {
+      camCtrl.desiredTarget.set(bMeta.camTarget.x, bMeta.camTarget.y, bMeta.camTarget.z);
+      camCtrl.desiredSpherical.radius = bMeta.camSpherical.radius;
+      camCtrl.desiredSpherical.phi = bMeta.camSpherical.phi;
+      camCtrl.desiredSpherical.theta = bMeta.camSpherical.theta;
+    } else {
+      const fMeta = FLOOR_META[appState.currentFloor];
+      const xOffset = bldgKey === "annex" ? ANNEX_OFFSET_X : bldgKey === "campus" ? ANNEX_OFFSET_X / 2 : 0;
+      camCtrl.desiredTarget.set(xOffset, fMeta.yBase + 1.2, 0);
+      camCtrl.desiredSpherical.radius = bldgKey === "campus" ? 44 : 27;
+    }
+  }
+
   function setFloorView(floorKey, focusDept) {
     if (!FLOOR_META[floorKey]) floorKey = "fachada";
     appState.currentFloor = floorKey;
@@ -1353,33 +1665,50 @@
       ctaWrap.classList.toggle("hidden", floorKey !== "fachada");
     }
 
-    // Dollhouse Cutaway Visibility Logic
+    // Dollhouse Cutaway Visibility Logic (HQ 1 + Prédio 2 Annex)
     const meta = FLOOR_META[floorKey];
     if (floorKey === "fachada") {
-      appState.floorGroups[0].visible = true;
-      appState.floorGroups[1].visible = true;
-      appState.floorGroups[2].visible = true;
-      appState.roofGroup.visible = true;
+      [0, 1, 2].forEach((idx) => {
+        if (appState.floorGroups[idx]) appState.floorGroups[idx].visible = true;
+        if (appState.annexFloorGroups[idx]) appState.annexFloorGroups[idx].visible = true;
+      });
+      if (appState.roofGroup) appState.roofGroup.visible = true;
+      if (appState.annexRoofGroup) appState.annexRoofGroup.visible = true;
       appState.selectedDeptId = null;
     } else {
       const targetIdx = meta.index;
-      appState.floorGroups[0].visible = targetIdx >= 0;
-      appState.floorGroups[1].visible = targetIdx >= 1;
-      appState.floorGroups[2].visible = targetIdx >= 2;
-      appState.roofGroup.visible = false; // Always cutaway roof when inspecting interior floors
+      [0, 1, 2].forEach((idx) => {
+        if (appState.floorGroups[idx]) appState.floorGroups[idx].visible = idx <= targetIdx;
+        if (appState.annexFloorGroups[idx]) appState.annexFloorGroups[idx].visible = idx <= targetIdx;
+      });
+      if (appState.roofGroup) appState.roofGroup.visible = false;
+      if (appState.annexRoofGroup) appState.annexRoofGroup.visible = false;
     }
 
     // Smooth camera lerp target
     if (focusDept) {
       const yBase = focusDept.floorIndex * FLOOR_HEIGHT;
-      camCtrl.desiredTarget.set(focusDept.center.x, yBase + 1.2, focusDept.center.z);
+      const focusOffsetX = focusDept.building === "annex" ? ANNEX_OFFSET_X : 0;
+      camCtrl.desiredTarget.set(focusOffsetX + focusDept.center.x, yBase + 1.2, focusDept.center.z);
       camCtrl.desiredSpherical.radius = 18.5;
       camCtrl.desiredSpherical.phi = 0.72;
       camCtrl.desiredSpherical.theta = 0.25;
       appState.selectedDeptId = focusDept.id;
+    } else if (floorKey === "fachada") {
+      const bMeta = BUILDING_VIEW_META[appState.currentBuilding] || BUILDING_VIEW_META.campus;
+      camCtrl.desiredTarget.set(bMeta.camTarget.x, bMeta.camTarget.y, bMeta.camTarget.z);
+      camCtrl.desiredSpherical.radius = bMeta.camSpherical.radius;
+      camCtrl.desiredSpherical.phi = bMeta.camSpherical.phi;
+      camCtrl.desiredSpherical.theta = bMeta.camSpherical.theta;
     } else {
-      camCtrl.desiredTarget.set(meta.camTarget.x, meta.camTarget.y, meta.camTarget.z);
-      camCtrl.desiredSpherical.radius = meta.camSpherical.radius;
+      const xOffset =
+        appState.currentBuilding === "annex"
+          ? ANNEX_OFFSET_X
+          : appState.currentBuilding === "campus"
+            ? ANNEX_OFFSET_X / 2
+            : 0;
+      camCtrl.desiredTarget.set(xOffset, meta.camTarget.y, meta.camTarget.z);
+      camCtrl.desiredSpherical.radius = appState.currentBuilding === "campus" ? 44 : meta.camSpherical.radius;
       camCtrl.desiredSpherical.phi = meta.camSpherical.phi;
       camCtrl.desiredSpherical.theta = meta.camSpherical.theta;
     }
@@ -1596,13 +1925,14 @@
         else if (hasAlert) dotColor = "#f59e0b";
 
         const isActive = appState.selectedDeptId === dept.id;
+        const bldgTag = (dept.building || "hq1") === "annex" ? "Prédio 2" : "HQ 1";
         html += `
           <div class="dept-item ${isActive ? "active" : ""}" data-dept-id="${dept.id}">
             <div class="dept-left">
               <span class="dept-dot" style="background:${dotColor}"></span>
               <div class="dept-name-wrap">
                 <span class="dept-name">${dept.name}</span>
-                <span class="dept-floor-tag">${dept.floorLabel} • ${workingCount} ativos</span>
+                <span class="dept-floor-tag">${bldgTag} • ${dept.floorLabel} • ${workingCount} ativos</span>
               </div>
             </div>
             <div class="dept-right">
@@ -1628,6 +1958,34 @@
 
     updateSummaryCounters();
     renderLiveActivityFeed();
+    renderLiveMessagesFeed();
+  }
+
+  function renderLiveMessagesFeed() {
+    const feedEl = document.getElementById("live-messages-feed");
+    if (!feedEl) return;
+
+    const msgs = (appState.agentMessages || []).slice(-12).reverse();
+    if (msgs.length === 0) {
+      feedEl.innerHTML = `<div class="live-empty">Canal direto aguardando troca de mensagens entre agentes.</div>`;
+      return;
+    }
+
+    let html = "";
+    msgs.forEach((m) => {
+      const cross = m.cross_building ? "cross-bldg" : "";
+      const routeLabel = `${m.from_agent} → ${m.to_agent}`;
+      html += `
+        <div class="live-msg-item ${cross}">
+          <div class="live-msg-meta">
+            <span>${escapeHtml(routeLabel)}</span>
+            <span class="live-msg-channel">${escapeHtml(m.channel || "#diretoria")}</span>
+          </div>
+          <div class="live-msg-body">${escapeHtml(truncateText(m.content || "", 120))}</div>
+        </div>
+      `;
+    });
+    feedEl.innerHTML = html;
   }
 
   function renderLiveActivityFeed() {
@@ -1644,7 +2002,7 @@
 
     const liveSec = document.getElementById("live-activity-section");
     if (liveSec && !appState.userToggledLiveFeed) {
-      liveSec.classList.toggle("collapsed", activeAgents.length === 0);
+      liveSec.classList.toggle("collapsed", activeAgents.length === 0 && (appState.agentMessages || []).length === 0);
     }
 
     if (activeAgents.length === 0) {
@@ -2047,6 +2405,33 @@
       assignItem(cmd, cmdState, step);
     });
 
+    // Apply live per-agent activity from AgentMessageBus
+    const busActivity = data.agents_activity || {};
+    Object.values(busActivity).forEach((act) => {
+      if (!act || !act.agent_id) return;
+      const ag =
+        appState.agents.find((a) => a.id === act.agent_id) ||
+        appState.agents.find((a) => a.deptId === act.department);
+      if (!ag) return;
+      if (act.logs && Array.isArray(act.logs) && act.logs.length > 0) {
+        ag.logs = act.logs.slice(-16);
+      }
+      if (ACTIVE_STATES[act.state]) {
+        const prev = assignedByAgentId[ag.id] || {};
+        assignedByAgentId[ag.id] = {
+          state: act.state,
+          taskId: act.task_id || prev.taskId || ag.taskId,
+          planHash: prev.planHash || ag.planHash,
+          challengeToken: prev.challengeToken || ag.challengeToken,
+          customPrompt: act.detail || act.step || prev.customPrompt || ag.customPrompt,
+          currentStep: act.step || act.detail || prev.currentStep || "Executando",
+        };
+      }
+    });
+
+    appState.agentMessages = Array.isArray(data.agent_messages) ? data.agent_messages : [];
+    appState.interBuildingLinks = Array.isArray(data.inter_building_links) ? data.inter_building_links : [];
+
     const nowMs = Date.now();
     appState.agents.forEach((ag) => {
       const assigned = assignedByAgentId[ag.id];
@@ -2078,6 +2463,48 @@
     });
 
     renderDepartmentsSidebar();
+
+    // Auto-refresh Agent Inspector Modal if currently open
+    const modal = document.getElementById("agent-inspector-modal");
+    if (modal && modal.style.display !== "none" && appState.selectedAgentId) {
+      const openAg = appState.agents.find((a) => a.id === appState.selectedAgentId);
+      if (openAg) {
+        const stMeta = STATE_COLORS[openAg.state] || STATE_COLORS.repouso;
+        const badge = document.getElementById("insp-status-badge");
+        if (badge) {
+          badge.className = `insp-status-badge ${openAg.state}`;
+          badge.textContent = stMeta.label;
+        }
+        const speechEl = document.getElementById("insp-speech-box");
+        if (speechEl && openAg.currentStep) {
+          speechEl.textContent = openAg.customPrompt
+            ? `${openAg.currentStep} — ${openAg.customPrompt}`
+            : openAg.currentStep;
+        }
+        const taskEl = document.getElementById("insp-task-id");
+        if (taskEl) {
+          taskEl.textContent =
+            openAg.customPrompt || openAg.taskId || (openAg.state === "execucao" ? "Monitoramento Autonomo Ativo" : "Aguardando Comando");
+        }
+        const cryptoBox = document.getElementById("insp-crypto-box");
+        const approvalBox = document.getElementById("insp-approval-box");
+        if (cryptoBox) {
+          if (openAg.planHash || openAg.state === "espera") {
+            cryptoBox.style.display = "flex";
+            const phEl = document.getElementById("insp-plan-hash");
+            const ctEl = document.getElementById("insp-challenge-token");
+            if (phEl) phEl.textContent = openAg.planHash || "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+            if (ctEl) ctEl.textContent = openAg.challengeToken || "ch_128bit_active_token";
+          } else {
+            cryptoBox.style.display = "none";
+          }
+        }
+        if (approvalBox) {
+          approvalBox.style.display = openAg.state === "espera" ? "flex" : "none";
+        }
+        renderInspectorLogs(openAg);
+      }
+    }
   }
 
   function setAgentVisualState(ag, newState) {
@@ -2341,6 +2768,20 @@
       }
     });
 
+    // 3b. Animate Skybridge Inter-Building Message Pulses (CatmullRomCurve3)
+    if (appState.skybridgeCurve && appState.skybridgePulses.length > 0) {
+      const hasTraffic =
+        (appState.interBuildingLinks && appState.interBuildingLinks.length > 0) ||
+        appState.agents.some((a) => a.state === "execucao");
+      const speedMult = hasTraffic ? 1.8 : 0.45;
+      appState.skybridgePulses.forEach((p) => {
+        p.t = (p.t + dt * p.speed * speedMult * p.dir + 1) % 1;
+        const pos = appState.skybridgeCurve.getPointAt(p.t);
+        p.mesh.position.copy(pos);
+        p.mesh.scale.setScalar(hasTraffic ? 1.2 : 0.65);
+      });
+    }
+
     // 4. Render 3D Scene & Project 2D Floating Labels
     renderer.render(scene, camera);
     updateProjectedLabels();
@@ -2369,6 +2810,14 @@
   }
 
   function bindUIEvents() {
+    // Top center building selector buttons (Campus Completo | HQ 1 | Annex)
+    document.querySelectorAll(".bldg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const bldgKey = btn.dataset.building;
+        setBuildingView(bldgKey);
+      });
+    });
+
     // Top center floor cutaway pill buttons
     document.querySelectorAll(".floor-btn").forEach((btn) => {
       btn.addEventListener("click", () => {

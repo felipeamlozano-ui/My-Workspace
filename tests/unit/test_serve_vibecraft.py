@@ -115,6 +115,23 @@ class TestVibecraftState(unittest.TestCase):
         self.assertEqual(state["departments"]["navegacao_browser"]["floor"], "terreo")
         self.assertEqual(state["departments"]["navegacao_browser"]["agent_count"], 4)
 
+        # Verify HQ 1 floor payload includes navegacao_browser and sums to 60
+        terreo_floor = next(f for f in state["building"]["floors"] if f["id"] == "terreo")
+        self.assertIn("navegacao_browser", terreo_floor["departments"])
+        self.assertEqual(terreo_floor["agent_count"], 22)
+
+        # Verify additive Prédio 2 (Annex) & Campus keys
+        self.assertIn("buildings", state)
+        self.assertEqual(len(state["buildings"]), 2)
+        self.assertEqual(state["campus_summary"]["total_agents"], 96)
+        self.assertEqual(state["campus_summary"]["total_departments"], 16)
+        self.assertIn("annex_departments", state)
+        self.assertEqual(len(state["annex_departments"]), 6)
+        self.assertIn("comunicacao_formatacao", state["annex_departments"])
+        self.assertIn("agents_activity", state)
+        self.assertIn("agent_messages", state)
+        self.assertIn("inter_building_links", state)
+
         for s_id in CANONICAL_STATION_IDS:
             self.assertIn(s_id, state["stations"])
             self.assertEqual(state["stations"][s_id]["state"], "repouso")
@@ -615,6 +632,22 @@ class TestVibecraftHttpServer(unittest.TestCase):
             appr_data = json.loads(resp.read().decode("utf-8"))
             self.assertTrue(appr_data["success"])
             self.assertEqual(appr_data["status"], "approved")
+
+    def test_get_api_office_messages_and_agent_endpoints(self):
+        msgs_url = f"http://127.0.0.1:{self.port}/api/office/messages"
+        with urlopen(Request(msgs_url)) as resp:
+            self.assertEqual(resp.status, 200)
+            data = json.loads(resp.read().decode("utf-8"))
+            self.assertIn("messages", data)
+            self.assertIn("inter_building_links", data)
+            self.assertIn("agents_activity", data)
+
+        agent_url = f"http://127.0.0.1:{self.port}/api/office/agent/agent_alfred_01"
+        with urlopen(Request(agent_url)) as resp:
+            self.assertEqual(resp.status, 200)
+            ag_data = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(ag_data["agent_id"], "agent_alfred_01")
+            self.assertIn("messages", ag_data)
 
 
 if __name__ == "__main__":

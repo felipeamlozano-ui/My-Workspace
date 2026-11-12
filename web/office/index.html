@@ -13,8 +13,14 @@
   <!-- 2D Projected World Labels Overlay (Room Banners & Agent Overhead Badges) -->
   <div id="labels-overlay" class="labels-overlay"></div>
 
-  <!-- Top Center Floating Floor Cutaway Pill Selector -->
+  <!-- Top Center Floating Floor & Building Cutaway Pill Selector -->
   <nav class="floor-selector-pill" id="floor-selector" aria-label="Seletor de Andares">
+    <div class="building-switch" id="building-selector" role="group" aria-label="Seletor de Prédio">
+      <button class="bldg-btn active" data-building="campus" id="btn-bldg-campus">Campus Completo</button>
+      <button class="bldg-btn" data-building="hq1" id="btn-bldg-hq1">Prédio 1 (HQ)</button>
+      <button class="bldg-btn" data-building="annex" id="btn-bldg-annex">Prédio 2 (Annex)</button>
+    </div>
+    <span class="pill-sep" aria-hidden="true"></span>
     <button class="floor-btn active" data-floor="fachada" id="btn-floor-fachada">
       <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="4" y="3" width="16" height="18" rx="1"></rect>
@@ -82,8 +88,8 @@
   <aside class="departments-panel glass-panel" id="departments-panel">
     <div class="panel-header">
       <div class="panel-title-wrap">
-        <span class="panel-title">OPERACAO 3D HQ</span>
-        <span class="panel-subtitle">9 Salas / 3 Andares / 56 Agentes</span>
+        <span class="panel-title">OPERACAO 3D CAMPUS</span>
+        <span class="panel-subtitle">16 Salas / 2 Prédios / 96 Agentes</span>
       </div>
       <button class="panel-collapse-btn" id="btn-collapse-depts" title="Minimizar/Expandir Painel" aria-label="Minimizar/Expandir Painel">
         <svg class="ui-icon chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -94,7 +100,7 @@
 
     <div class="departments-summary" id="departments-summary">
       <div class="summary-item">
-        <span class="sum-val" id="sum-total-agents">56</span>
+        <span class="sum-val" id="sum-total-agents">96</span>
         <span class="sum-label">Agentes</span>
       </div>
       <div class="summary-divider"></div>
@@ -109,15 +115,15 @@
       </div>
     </div>
 
-    <!-- Live Activity Feed: Active/Waiting Agents & Current Step -->
+    <!-- Live Activity & Direct Channel Feed: Active Agents + Inter-Agent Bus Messages -->
     <section class="live-activity-section collapsed" id="live-activity-section">
       <div class="section-sub-header" id="live-activity-toggle">
         <div class="section-sub-left">
           <span class="live-pulse-dot"></span>
-          <span class="section-sub-title">ATIVIDADE AO VIVO</span>
+          <span class="section-sub-title">CANAL DIRETO &amp; ATIVIDADE AO VIVO</span>
           <span class="live-count-pill" id="live-activity-count">0</span>
         </div>
-        <button type="button" class="section-toggle-btn" id="btn-toggle-live-feed" title="Recolher/Expandir Atividade ao Vivo" aria-label="Recolher/Expandir Atividade ao Vivo">
+        <button type="button" class="section-toggle-btn" id="btn-toggle-live-feed" title="Recolher/Expandir Canal Direto" aria-label="Recolher/Expandir Canal Direto">
           <svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
@@ -125,6 +131,9 @@
       </div>
       <div class="live-activity-list" id="live-activity-list">
         <!-- Populated dynamically by office.js -->
+      </div>
+      <div class="live-messages-feed" id="live-messages-feed">
+        <!-- Real-time AgentMessageBus feed -->
       </div>
     </section>
 
