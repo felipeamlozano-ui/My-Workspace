@@ -114,13 +114,11 @@ services:
     restart: unless-stopped
     environment:
       - WHATSAPP_DEFAULT_ENGINE=NOWEB
+      - WAHA_NO_API_KEY=True
       - WAHA_WEBHOOK_URL=http://core-api:8000/api/channels/whatsapp/webhook
       - WAHA_DASHBOARD_ENABLED=true
       - WAHA_DASHBOARD_USERNAME=admin
       - WAHA_DASHBOARD_PASSWORD=admin
-      - HTTP_PROXY=http://egress-proxy:3128
-      - HTTPS_PROXY=http://egress-proxy:3128
-      - NO_PROXY=agentic-db,localhost,127.0.0.1
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
