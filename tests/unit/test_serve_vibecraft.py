@@ -277,6 +277,75 @@ class TestVibecraftState(unittest.TestCase):
         self.assertEqual(lid_res["mode"], "status_reply")
         self.assertEqual(sent_messages[-1][0], "553588242754@c.us")
 
+    def test_waha_webhook_natural_language_status_and_dynamic_routing(self):
+        """Natural-language status queries reply immediately without HITL; tasks route dynamically (never hardcoded agrosense)."""
+        sent_messages: list[tuple[str, str]] = []
+        self.server_state.owner_whatsapp_jid = "553588242754@c.us"
+        self.server_state.waha_adapter.send_message = (
+            lambda chat_id, text, session_name=None: sent_messages.append((chat_id, text)) or True
+        )
+
+        # 1. Natural-language status query -> immediate status_reply with WAHA + tasks, zero tasks created
+        tasks_before = len(self.server_state.orchestrator.repo.list_all())
+        with patch.object(
+            self.server_state,
+            "get_waha_status",
+            return_value={"status": "online", "dashboard_url": "http://127.0.0.1:3000/dashboard", "sessions": []},
+        ):
+            nl_status_res = self.server_state.handle_waha_webhook({
+                "event": "message.any",
+                "me": {"id": "553588242754@c.us", "lid": "22054774534287@lid"},
+                "payload": {
+                    "id": "msg_nl_status_1",
+                    "from": "22054774534287@lid",
+                    "fromMe": True,
+                    "source": "app",
+                    "body": "Como está a situação atual dos Agentes de IA?",
+                },
+            })
+
+        self.assertTrue(nl_status_res["handled"])
+        self.assertEqual(nl_status_res["mode"], "status_reply")
+        self.assertEqual(nl_status_res["waha_status"], "online")
+        self.assertEqual(len(self.server_state.orchestrator.repo.list_all()), tasks_before)
+        self.assertEqual(sent_messages[-1][0], "553588242754@c.us")
+        self.assertIn("WAHA WhatsApp: `online`", sent_messages[-1][1])
+        self.assertNotIn("agrosense", sent_messages[-1][1].lower())
+
+        # 2. Actionable owner command (Fect/email) -> routes to operacoes_conteudo/workspace, NOT agrosense
+        fect_res = self.server_state.handle_waha_webhook({
+            "event": "message.any",
+            "payload": {
+                "id": "msg_fect_1",
+                "from": "553588242754@c.us",
+                "to": "553588242754@c.us",
+                "fromMe": True,
+                "source": "app",
+                "body": "Preparar envio de confirmação da Fect por email",
+            },
+        })
+        self.assertTrue(fect_res["handled"])
+        self.assertEqual(fect_res["mode"], "owner_command_queued_hitl")
+        self.assertEqual(fect_res["department"], "operacoes_conteudo")
+        self.assertEqual(fect_res["agent_id"], "agent_ops_01")
+        self.assertEqual(fect_res["project_id"], "workspace")
+        self.assertNotIn("agrosense", sent_messages[-1][1].lower())
+
+        # 3. dispatch_command without explicit department/agent/project routes dynamically
+        dyn_cmd = self.server_state.dispatch_command(prompt="Organizar fotos e documentos da Fect no email")
+        self.assertTrue(dyn_cmd["success"])
+        self.assertEqual(dyn_cmd["department"], "operacoes_conteudo")
+        self.assertEqual(dyn_cmd["agent_id"], "agent_ops_01")
+        self.assertEqual(dyn_cmd["project_id"], "workspace")
+
+        # 4. Third-party external message still ignored (strict owner-only outbound policy)
+        ext_res = self.server_state.handle_waha_webhook({
+            "event": "message",
+            "payload": {"id": "msg_ext_2", "from": "5511988887777@c.us", "fromMe": False, "body": "Como está a situação atual dos Agentes de IA?"},
+        })
+        self.assertFalse(ext_res["handled"])
+        self.assertEqual(ext_res["reason"], "external_chat_ignored")
+
 
 class TestVibecraftHttpServer(unittest.TestCase):
     """Test HTTP endpoints and security headers via loopback test server."""

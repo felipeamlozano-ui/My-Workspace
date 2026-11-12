@@ -50,6 +50,7 @@ from agentos_core.approvals.broker import (
 from agentos_core.approvals.plan_hash import compute_plan_hash
 from agentos_core.bridge.execution_bridge import ExecutionBridge
 from agentos_core.channels.waha import WahaChannelAdapter
+from agentos_core.orchestrator.router import classify_and_route
 from agentos_core.orchestrator.state_machine import (
     TaskOrchestrator,
     TaskRecord,
@@ -409,7 +410,6 @@ class VibecraftServerState:
 
         normalized = self.waha_adapter.normalize(owner_raw)
         command = normalized.command if normalized else None
-        upper_body = body_text.strip().upper()
 
         if command in ("APPROVE", "REJECT") and normalized and normalized.command_args:
             code = normalized.command_args[0].strip()
@@ -442,19 +442,18 @@ class VibecraftServerState:
             self.notify_owner_whatsapp(reply)
             return {"handled": True, "mode": "approval_processed", "task_id": target_task.id, "decision": decision}
 
-        is_status_query = (
-            command == "STATUS"
-            or upper_body in ("STATUS", "/STATUS")
-            or upper_body.startswith(("STATUS DOS", "STATUS DO", "STATUS DAS", "STATUS DA", "STATUS AGENTES", "STATUS GERAL"))
-        )
-        if is_status_query:
+        route = classify_and_route(body_text)
+
+        if command == "STATUS" or route.intent == "status_query":
+            waha_status = self.get_waha_status().get("status", "offline")
             with self._lock:
                 all_tasks = self.orchestrator.repo.list_all()
                 pending = [t for t in all_tasks if t.status == TaskState.AWAITING_APPROVAL]
                 running = [t for t in all_tasks if t.status in (TaskState.EXECUTING, TaskState.APPROVED, TaskState.PLANNING)]
                 done = [t for t in all_tasks if t.status == TaskState.COMPLETED]
             lines = ["📊 *Status dos Agentes (Agentic OS)*"]
-            lines.append(f"• Em execução: {len(running)} | Aguardando HITL: {len(pending)} | Concluídas: {len(done)}")
+            lines.append(f"• WAHA WhatsApp: `{waha_status}`")
+            lines.append(f"• Tarefas — Em execução: {len(running)} | Aguardando HITL: {len(pending)} | Concluídas: {len(done)}")
             if pending:
                 lines.append("\n⏳ *Aguardando sua confirmação:*")
                 lines.extend([f"• `{t.id[-8:]}` — {t.title}" for t in pending[:5]])
@@ -463,22 +462,28 @@ class VibecraftServerState:
                 lines.append("\n⚙️ *Executando agora:*")
                 lines.extend([f"• `{t.id[-8:]}` — {t.title}" for t in running[:5]])
             self.notify_owner_whatsapp("\n".join(lines))
-            return {"handled": True, "mode": "status_reply", "pending_count": len(pending)}
+            return {
+                "handled": True,
+                "mode": "status_reply",
+                "pending_count": len(pending),
+                "running_count": len(running),
+                "waha_status": waha_status,
+            }
 
-        if command == "HELP" or upper_body in ("HELP", "/HELP", "AJUDA", "/AJUDA"):
+        if command == "HELP" or route.intent == "help_query":
             self.notify_owner_whatsapp(
                 "🤖 *Comandos Agentic OS (somente você)*:\n"
                 "• Envie qualquer tarefa em texto livre (ex.: _Preparar envio de confirmação da Fect_)\n"
-                "• `STATUS` — lista aprovações pendentes\n"
+                "• `STATUS` ou pergunte em linguagem natural — lista estado dos agentes, WAHA e aprovações pendentes\n"
                 "• `APPROVE <codigo>` / `REJECT <codigo>` — confirma ou cancela uma ação"
             )
             return {"handled": True, "mode": "help_reply"}
 
-        # Free-form owner command -> always enters AWAITING_APPROVAL (never executes external send without confirmation)
+        # Free-form owner command -> route dynamically and always enter AWAITING_APPROVAL
         dispatch_res = self.dispatch_command(
-            agent_id="agent_whatsapp_01",
-            department="recepcao_waha",
-            project_id="agrosense",
+            agent_id=route.agent_id,
+            department=route.department,
+            project_id=route.project_id,
             prompt=body_text,
         )
         task_id = dispatch_res.get("task_id", "")
@@ -492,7 +497,7 @@ class VibecraftServerState:
             task_id=task_id,
             short_code=short_code,
             summary=f"{body_text[:100]} — Aguardando sua confirmação antes de qualquer envio externo.",
-            project="agrosense",
+            project=route.project_id,
         )
         notified = self.notify_owner_whatsapp(approval_msg)
         return {
@@ -500,6 +505,9 @@ class VibecraftServerState:
             "mode": "owner_command_queued_hitl",
             "task_id": task_id,
             "short_code": short_code,
+            "department": route.department,
+            "agent_id": route.agent_id,
+            "project_id": route.project_id,
             "notified_owner": notified,
         }
 
@@ -755,9 +763,9 @@ class VibecraftServerState:
 
     def dispatch_command(
         self,
-        agent_id: str = "agent_alfred_01",
-        department: str = "diretoria_alfred",
-        project_id: str = "agrosense",
+        agent_id: Optional[str] = None,
+        department: Optional[str] = None,
+        project_id: Optional[str] = None,
         prompt: str = "",
     ) -> dict:
         """Assign a custom task/command to any agent or department in the 3D Corporate HQ."""
@@ -766,9 +774,29 @@ class VibecraftServerState:
             if not clean_prompt:
                 return {"success": False, "error": "Missing or empty 'prompt' in command request"}
 
-            norm_agent_id = (agent_id or "agent_alfred_01").strip()
-            norm_dept = (department or "diretoria_alfred").strip()
-            norm_project = (project_id or "agrosense").strip().lower()
+            raw_agent = (agent_id or "").strip()
+            raw_dept = (department or "").strip()
+            raw_project = (project_id or "").strip()
+
+            needs_routing = (
+                not raw_agent or raw_agent.lower() == "auto"
+                or not raw_dept or raw_dept.lower() == "auto"
+                or not raw_project or raw_project.lower() == "auto"
+            )
+            route = classify_and_route(clean_prompt) if needs_routing else None
+
+            norm_agent_id = (
+                route.agent_id if (route and (not raw_agent or raw_agent.lower() == "auto"))
+                else raw_agent
+            )
+            norm_dept = (
+                route.department if (route and (not raw_dept or raw_dept.lower() == "auto"))
+                else raw_dept
+            )
+            norm_project = (
+                route.project_id if (route and (not raw_project or raw_project.lower() == "auto"))
+                else raw_project
+            ).lower()
 
             # Map unknown project_id to a valid canonical project if needed, or keep custom
             task_id = f"cmd_{norm_project}_{uuid.uuid4().hex[:8]}"
@@ -1065,9 +1093,9 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         elif path == "/api/office/command":
-            agent_id = body.get("agent_id", "agent_alfred_01")
-            department = body.get("department", "diretoria_alfred")
-            project_id = body.get("project_id", "agrosense")
+            agent_id = body.get("agent_id")
+            department = body.get("department")
+            project_id = body.get("project_id")
             prompt = body.get("prompt", "")
             result = self.server_state.dispatch_command(
                 agent_id=agent_id,
