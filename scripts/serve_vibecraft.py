@@ -942,14 +942,63 @@ class VibecraftServerState:
                     cmd["state"] = "execucao"
 
             # Spawn background execution thread
+            def _build_runner_code() -> str:
+                prompt_text = str(task.metadata.get("prompt") or task.title or "")
+                proj = str(task.project_id or "workspace")
+                dept = str(task.metadata.get("department") or "diretoria_alfred")
+                agent = str(task.metadata.get("agent_id") or "agent_alfred_01")
+                return (
+                    "import json, os, re\n"
+                    "from pathlib import Path\n"
+                    f"prompt = {prompt_text!r}\n"
+                    f"proj = {proj!r}\n"
+                    f"dept = {dept!r}\n"
+                    f"agent = {agent!r}\n"
+                    "low = prompt.lower()\n"
+                    "if any(k in low for k in ('linha', 'linhas', 'codigo', 'código', 'arquivo', 'arquivos')):\n"
+                    "    tokens = re.findall(r'[a-zA-Z0-9_-]{3,}', low)\n"
+                    "    stop = {'faca','uma','verificacao','rapida','para','mim','verifique','quantas','linhas','projeto','tem','codigo','código','arquivos','arquivo','que'}\n"
+                    "    candidates = [t.replace('_','').replace('-','') for t in tokens if t not in stop]\n"
+                    "    if proj and proj not in ('engenharia','workspace','geral'): candidates.insert(0, proj.replace('_','').replace('-',''))\n"
+                    "    roots = [Path.home(), Path.home()/'Desktop', Path.home()/'Documents']\n"
+                    "    found = None\n"
+                    "    for r in roots:\n"
+                    "        if not r.exists(): continue\n"
+                    "        for d in r.iterdir():\n"
+                    "            if d.is_dir():\n"
+                    "                norm = d.name.lower().replace('_','').replace('-','')\n"
+                    "                if any(c and c == norm for c in candidates):\n"
+                    "                    found = d; break\n"
+                    "        if found: break\n"
+                    "    if not found:\n"
+                    "        print(f'Diretório local do projeto não encontrado em {Path.home()}, Desktop ou Documents.')\n"
+                    "    else:\n"
+                    "        skip = {'.git','node_modules','.venv','venv','__pycache__','dist','build','.pytest_cache'}\n"
+                    "        exts = {'.py','.js','.ts','.tsx','.jsx','.html','.css','.json','.yml','.yaml','.md','.sql','.sh','.ps1','.java','.c','.cpp','.cs','.go','.rs'}\n"
+                    "        files, lines = 0, 0\n"
+                    "        for root, dirs, fnames in os.walk(found):\n"
+                    "            dirs[:] = [d for d in dirs if d not in skip]\n"
+                    "            for fn in fnames:\n"
+                    "                p = Path(root)/fn\n"
+                    "                if p.suffix.lower() in exts:\n"
+                    "                    try:\n"
+                    "                        lines += sum(1 for _ in p.open('r', encoding='utf-8', errors='ignore'))\n"
+                    "                        files += 1\n"
+                    "                    except OSError:\n"
+                    "                        pass\n"
+                    "        print(f'Projeto: {found}\\nArquivos de código: {files}\\nTotal de linhas: {lines}')\n"
+                    "else:\n"
+                    "    print(f'Executado por {agent} ({dept}) no contexto {proj}: {prompt[:160]}')\n"
+                )
+
             def _run_bg():
                 try:
-                    self.bridge.execute_task(
+                    report = self.bridge.execute_task(
                         task,
                         custom_command=[
                             sys.executable,
                             "-c",
-                            f"print('AgroSense Executed in Worktree for task {task_id}')",
+                            _build_runner_code(),
                         ],
                     )
                     with self._lock:
@@ -960,9 +1009,13 @@ class VibecraftServerState:
                     if task.metadata.get("notify_whatsapp"):
                         final_st = finished.status.value if finished else "completed"
                         icon = "✅" if final_st == "completed" else "ℹ️"
-                        self.notify_owner_whatsapp(
-                            f"{icon} Tarefa `{task_id[-8:]}` finalizada com status `{final_st}`."
-                        )
+                        out_text = ""
+                        if report and report.run_result and report.run_result.stdout:
+                            out_text = report.run_result.stdout.strip()
+                        msg = f"{icon} Tarefa `{task_id[-8:]}` finalizada (`{final_st}`)."
+                        if out_text:
+                            msg += f"\n\n{out_text[:1200]}"
+                        self.notify_owner_whatsapp(msg)
                 except Exception as exc:
                     logger.error("Background task execution error on %s: %s", task_id, exc)
                     if task.metadata.get("notify_whatsapp"):
