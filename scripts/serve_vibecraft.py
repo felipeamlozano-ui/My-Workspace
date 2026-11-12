@@ -4,6 +4,7 @@ scripts/serve_vibecraft.py — Servidor HTTP Local Blindado para o Vibecraft Vis
 
 Provê serviço estático para a interface web/office/ e disponibiliza as rotas JSON:
 - GET  /api/office/state   — Estado consolidado das estações, prédio 3D (3 andares, 9 departamentos, 56 agentes), HUD, tarefas e histórico de comandos
+- GET  /api/waha/status    — Estado real da conexão WhatsApp (WAHA) e URL do dashboard
 - POST /api/office/trigger — Disparo de evento de anomalia simulado (AgroSense)
 - POST /api/office/approve — Aprovação HITL criptográfica com Ed25519 (GOV-006 & P3)
 - POST /api/office/command — Despacho de comando livre para agente/departamento (dispositivos, automação de notebook, WhatsApp, repositórios)
@@ -27,6 +28,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+import urllib.error
+import urllib.request
 from urllib.parse import unquote, urlparse
 
 # Bootstrap sys.path to locate core package
@@ -63,6 +66,10 @@ from agentos_core.runner.agy_runner import AgyRunner, emit_telemetry_event
 
 logger = logging.getLogger("agentos.vibecraft.server")
 socketserver.TCPServer.allow_reuse_address = True
+
+WAHA_SESSIONS_URL = "http://127.0.0.1:3000/api/sessions"
+WAHA_DASHBOARD_URL = "http://127.0.0.1:3000/dashboard"
+WAHA_PROBE_TIMEOUT_SEC = 0.4
 
 CANONICAL_STATION_IDS = [
     "agrosense",
@@ -223,8 +230,47 @@ class VibecraftServerState:
             if f.is_file() and f.suffix == ".md" and not f.name.startswith("_")
         ])
 
+    def get_waha_status(self) -> dict[str, Any]:
+        """Probe local WAHA HTTP API with a short timeout and classify connection state."""
+        req = urllib.request.Request(WAHA_SESSIONS_URL, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=WAHA_PROBE_TIMEOUT_SEC) as resp:
+                raw = resp.read().decode("utf-8")
+                data = json.loads(raw) if raw else []
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, ValueError):
+            return {
+                "status": "offline",
+                "dashboard_url": WAHA_DASHBOARD_URL,
+                "sessions": [],
+            }
+
+        sessions = data if isinstance(data, list) else []
+        statuses = [
+            str(item.get("status", "")).upper()
+            for item in sessions
+            if isinstance(item, dict)
+        ]
+
+        if "WORKING" in statuses:
+            waha_state = "online"
+        elif any(s in ("SCAN_QR_CODE", "STARTING", "STOPPED") for s in statuses) or not statuses:
+            waha_state = "qr_pending"
+        else:
+            waha_state = "qr_pending"
+
+        return {
+            "status": waha_state,
+            "dashboard_url": WAHA_DASHBOARD_URL,
+            "sessions": [
+                {"name": item.get("name", "default"), "status": item.get("status", "")}
+                for item in sessions
+                if isinstance(item, dict)
+            ],
+        }
+
     def get_consolidated_state(self) -> dict:
         """Generate state snapshot for GET /api/office/state."""
+        waha_status = self.get_waha_status()["status"]
         with self._lock:
             all_tasks = self.orchestrator.repo.list_all()
             pending_approvals = []
@@ -387,7 +433,7 @@ class VibecraftServerState:
                 "command_history": list(self.command_history[-50:]),
                 "hud": {
                     "supabase": "connected",
-                    "waha": "online",
+                    "waha": waha_status,
                     "findings_count": self.get_findings_count(),
                     "execution_bridge": "active",
                     "total_agents": TOTAL_HQ_AGENTS,
@@ -711,6 +757,17 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/office/state":
             data = self.server_state.get_consolidated_state()
+            payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_cors_headers()
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        if path == "/api/waha/status":
+            data = self.server_state.get_waha_status()
             payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")

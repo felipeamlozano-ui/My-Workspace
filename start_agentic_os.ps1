@@ -39,6 +39,29 @@ Write-Host ""
 # 2. Environment variables
 $env:PYTHONPATH = "$RepoRoot;$RepoRoot\core;$env:PYTHONPATH"
 
+# 2b. Start WAHA (WhatsApp HTTP API) via Docker Compose if Docker is running
+Write-Host "[*] Checking Docker daemon for WAHA (WhatsApp)..." -ForegroundColor Yellow
+$DockerRunning = $false
+if (Get-Command docker -ErrorAction SilentlyContinue) {
+    $null = & docker info 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        $DockerRunning = $true
+    }
+}
+
+if ($DockerRunning) {
+    Write-Host "[*] Starting WAHA container on 127.0.0.1:3000..." -ForegroundColor Yellow
+    & docker compose -f infra/compose/docker-compose.dev.yml up -d waha
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "[OK] WAHA container is running (http://127.0.0.1:3000/dashboard)." -ForegroundColor Green
+    } else {
+        Write-Host "[WARN] Failed to start WAHA container. Check Docker logs." -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "[WARN] Docker daemon is not running. Please open Docker Desktop to start WhatsApp (WAHA) on port 3000." -ForegroundColor Yellow
+}
+Write-Host ""
+
 # 3. Start ExecutionBridge Daemon
 Write-Host "[*] Starting ExecutionBridge Daemon in background..." -ForegroundColor Yellow
 $BridgeScript = Join-Path $RepoRoot "scripts\run_execution_bridge.py"

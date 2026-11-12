@@ -14,7 +14,7 @@
  *      panels, rooftop wooden lounge terrace with umbrellas/tables, and 3D
  *      rooftop sign `AGENTIC HQ`.
  * 2. Floor Cutaway System (`Térreo`, `1º andar`, `2º andar`):
- *    - Top center floating pill selector + bottom `🏢 Entrar no prédio` CTA.
+ *    - Top center floating pill selector + bottom `Entrar no prédio` CTA.
  *    - Smooth dollhouse cutaway hiding upper floors/roof and gliding camera (`lerp`).
  *    - Open-plan porcelain floors + warm wood-floored rooms, internal glass
  *      partition walls, staircase shaft on the left, rows of 3D desks with
@@ -44,7 +44,7 @@
   const FLOOR_META = {
     fachada: {
       id: "fachada",
-      label: "🏢 Fachada",
+      label: "Fachada",
       index: -1,
       camTarget: { x: 0, y: 5.5, z: 2 },
       camSpherical: { radius: 48, phi: 1.05, theta: 0.58 },
@@ -314,10 +314,10 @@
   ];
 
   const STATE_COLORS = {
-    repouso: { hex: 0x10b981, css: "#10b981", label: "🟢 REPOUSO" },
-    execucao: { hex: 0x3b82f6, css: "#3b82f6", label: "🔵 EXECUÇÃO" },
-    alerta: { hex: 0xf59e0b, css: "#f59e0b", label: "🟡 ALERTA" },
-    espera: { hex: 0xa855f7, css: "#a855f7", label: "🟣 ESPERA HITL" },
+    repouso: { hex: 0x10b981, css: "#10b981", label: "OCIOSO", pill: "Ocioso" },
+    execucao: { hex: 0x3b82f6, css: "#3b82f6", label: "EXECUTANDO", pill: "Executando" },
+    alerta: { hex: 0xf59e0b, css: "#f59e0b", label: "ALERTA", pill: "Alerta" },
+    espera: { hex: 0xa855f7, css: "#a855f7", label: "AGUARDANDO HITL", pill: "Aguardando HITL" },
   };
 
   // Suit/shirt palette for visual diversity across the 56 humanoid agents
@@ -1024,13 +1024,25 @@
 
       const agentObj = createHumanoidAgentMesh(globalIdx, agentId, initialState);
       const basePos = new THREE.Vector3(deskX, 0.2, deskZ + 0.58);
-      if (isCorridorWalker) {
+      if (isCorridorWalker && initialState === "repouso") {
         agentObj.group.position.set(deskX, 0.2, 0.0);
       } else {
         agentObj.group.position.copy(basePos);
         agentObj.group.rotation.y = Math.PI; // Facing desk monitor (-Z)
       }
       floorGroup.add(agentObj.group);
+
+      const initialStep =
+        initialState === "execucao"
+          ? `Processando pipeline em ${projectId}`
+          : "Estacao em repouso";
+      const initialLogs =
+        initialState === "execucao"
+          ? [
+              `[INIT] Estacao ${agentId} conectada ao ExecutionBridge.`,
+              `[EXEC] Executando task_${projectId}_live (${dept.shortName}).`,
+            ]
+          : [`[INIT] Estacao ${agentId} pronta no ${dept.floorLabel}.`];
 
       const agentRecord = {
         id: agentId,
@@ -1046,6 +1058,8 @@
         state: initialState,
         defaultState: initialState,
         taskId: initialState === "execucao" ? `task_${projectId}_live` : null,
+        currentStep: initialStep,
+        logs: initialLogs,
         planHash: null,
         challengeToken: null,
         customPrompt: null,
@@ -1340,7 +1354,7 @@
       btn.classList.toggle("active", btn.dataset.floor === floorKey);
     });
 
-    // Toggle bottom CTA "🏢 Entrar no prédio"
+    // Toggle bottom CTA "Entrar no prédio"
     const ctaWrap = document.getElementById("facade-cta-wrap");
     if (ctaWrap) {
       ctaWrap.classList.toggle("hidden", floorKey !== "fachada");
@@ -1385,6 +1399,66 @@
   // 7. 2D PROJECTED HTML OVERLAYS (ROOM BANNERS & FLOATING AGENT BADGES)
   // ---------------------------------------------------------------------------
 
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function truncateText(str, maxLen) {
+    const s = String(str || "").trim();
+    if (s.length <= maxLen) return s;
+    return s.slice(0, maxLen - 1) + "...";
+  }
+
+  function formatAgentBadgeStatus(ag) {
+    if (ag.state === "espera") return "Aguardando HITL";
+    if (ag.state === "alerta") {
+      const label = ag.customPrompt || ag.taskId || ag.projectId;
+      return label ? `Alerta: ${truncateText(label, 16)}` : "Alerta";
+    }
+    if (ag.state === "execucao") {
+      const label = ag.customPrompt || ag.taskId || ag.projectId;
+      return label ? `Executando: ${truncateText(label, 18)}` : "Executando";
+    }
+    return "Ocioso";
+  }
+
+  function pushAgentLog(ag, text) {
+    if (!ag) return;
+    if (!Array.isArray(ag.logs)) ag.logs = [];
+    const now = new Date().toISOString().slice(11, 19);
+    const entry = `[${now}] ${text}`;
+    if (ag.logs[ag.logs.length - 1] === entry) return;
+    ag.logs.push(entry);
+    if (ag.logs.length > 14) ag.logs.shift();
+    if (appState.selectedAgentId === ag.id) {
+      renderInspectorLogs(ag);
+    }
+  }
+
+  function focusCameraOnAgent(ag) {
+    if (!ag) return;
+    const dept = DEPARTMENTS_CONFIG.find((d) => d.id === ag.deptId) || null;
+    if (appState.currentFloor !== ag.floorId) {
+      setFloorView(ag.floorId, dept);
+    } else if (dept) {
+      appState.selectedDeptId = dept.id;
+      renderDepartmentsSidebar();
+    }
+    camCtrl.desiredTarget.set(
+      ag.deskWorldPos.x,
+      ag.floorYBase + 1.05,
+      ag.deskWorldPos.z
+    );
+    camCtrl.desiredSpherical.radius = 8.5;
+    camCtrl.desiredSpherical.phi = 0.72;
+    camCtrl.desiredSpherical.theta = 0.28;
+    appendLog("info", `[CAMERA] Focando agente ${ag.fullTitle} (${ag.name}) em ${ag.floorLabel}.`);
+  }
+
   function initProjectedDOMOverlays() {
     const overlay = document.getElementById("labels-overlay");
     if (!overlay) return;
@@ -1396,8 +1470,8 @@
       const el = document.createElement("div");
       el.className = "room-banner-3d";
       el.innerHTML = `
-        <span class="banner-dot" style="background:${dept.color};box-shadow:0 0 6px ${dept.color}"></span>
-        <span>${dept.name}</span>
+        <span class="banner-dot" style="background:${dept.color}"></span>
+        <span>${escapeHtml(dept.name)}</span>
         <span class="banner-count">${dept.agentCount}</span>
       `;
       el.addEventListener("click", (e) => {
@@ -1414,7 +1488,8 @@
       el.className = `agent-badge-3d state-${ag.state}`;
       el.innerHTML = `
         <span class="ag-dot ${ag.state}"></span>
-        <span class="ag-label">${ag.name}</span>
+        <span class="ag-label">${escapeHtml(ag.name)}</span>
+        <span class="ag-status-pill ${ag.state}">${escapeHtml(formatAgentBadgeStatus(ag))}</span>
       `;
       el.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1519,7 +1594,7 @@
         html += `
           <div class="dept-item ${isActive ? "active" : ""}" data-dept-id="${dept.id}">
             <div class="dept-left">
-              <span class="dept-dot" style="background:${dotColor};box-shadow:0 0 7px ${dotColor}"></span>
+              <span class="dept-dot" style="background:${dotColor}"></span>
               <div class="dept-name-wrap">
                 <span class="dept-name">${dept.name}</span>
                 <span class="dept-floor-tag">${dept.floorLabel} • ${workingCount} ativos</span>
@@ -1547,6 +1622,54 @@
     });
 
     updateSummaryCounters();
+    renderLiveActivityFeed();
+  }
+
+  function renderLiveActivityFeed() {
+    const listEl = document.getElementById("live-activity-list");
+    const countEl = document.getElementById("live-activity-count");
+    if (!listEl) return;
+
+    const priority = { espera: 0, alerta: 1, execucao: 2 };
+    const activeAgents = appState.agents
+      .filter((a) => a.state !== "repouso")
+      .sort((a, b) => (priority[a.state] ?? 9) - (priority[b.state] ?? 9));
+
+    if (countEl) countEl.textContent = String(activeAgents.length);
+
+    if (activeAgents.length === 0) {
+      listEl.innerHTML = `<div class="live-empty">Nenhum agente em execucao no momento.</div>`;
+      return;
+    }
+
+    let html = "";
+    activeAgents.forEach((ag) => {
+      const stateTag =
+        ag.state === "espera" ? "HITL" : ag.state === "alerta" ? "ALERTA" : "EXEC";
+      const taskLabel = ag.customPrompt
+        ? truncateText(ag.customPrompt, 42)
+        : ag.taskId || `task_${ag.projectId}`;
+      const stepLabel = ag.currentStep || "Processando tarefa ativa";
+      html += `
+        <div class="live-item state-${ag.state}" data-agent-id="${escapeHtml(ag.id)}" title="Clique para focar camera em ${escapeHtml(ag.fullTitle)}">
+          <div class="live-item-top">
+            <span class="live-agent-name">${escapeHtml(ag.name)} — ${escapeHtml(ag.projectId)}</span>
+            <span class="live-state-tag ${ag.state}">${stateTag}</span>
+          </div>
+          <div class="live-task-line">${escapeHtml(taskLabel)}</div>
+          <div class="live-step-line">${escapeHtml(stepLabel)}</div>
+        </div>
+      `;
+    });
+
+    listEl.innerHTML = html;
+    listEl.querySelectorAll(".live-item").forEach((item) => {
+      item.addEventListener("click", () => {
+        const agentId = item.getAttribute("data-agent-id");
+        const ag = appState.agents.find((a) => a.id === agentId);
+        if (ag) focusCameraOnAgent(ag);
+      });
+    });
   }
 
   function updateSummaryCounters() {
@@ -1712,6 +1835,22 @@
   // 10. 3D AGENT INSPECTOR CARD & COMMAND / HITL APPROVAL MODAL
   // ---------------------------------------------------------------------------
 
+  function renderInspectorLogs(ag) {
+    const stream = document.getElementById("insp-log-stream");
+    if (!stream) return;
+    const lines = ag && Array.isArray(ag.logs) && ag.logs.length > 0
+      ? ag.logs
+      : ["[--:--:--] Aguardando eventos de execucao."];
+    stream.innerHTML = "";
+    lines.forEach((line, idx) => {
+      const div = document.createElement("div");
+      div.className = idx === lines.length - 1 ? "insp-log-line active" : "insp-log-line";
+      div.textContent = line;
+      stream.appendChild(div);
+    });
+    stream.scrollTop = stream.scrollHeight;
+  }
+
   function openAgentInspector(agentId) {
     const ag = appState.agents.find((a) => a.id === agentId) || appState.agents[0];
     if (!ag) return;
@@ -1735,23 +1874,25 @@
     statusBadge.textContent = stMeta.label;
 
     document.getElementById("insp-agent-name").textContent = `${ag.fullTitle} (${ag.name})`;
-    document.getElementById("insp-agent-role").textContent = `${ag.deptName} • Projeto: ${ag.projectId}`;
+    document.getElementById("insp-agent-role").textContent = `${ag.deptName} / Projeto: ${ag.projectId}`;
     document.getElementById("insp-agent-id").textContent = ag.id;
     document.getElementById("insp-dept-name").textContent = ag.deptName;
     document.getElementById("insp-project-id").textContent = ag.projectId;
     document.getElementById("insp-task-id").textContent =
-      ag.taskId || (ag.state === "execucao" ? "Monitoramento Autônomo Ativo" : "Aguardando Comando");
+      ag.customPrompt || ag.taskId || (ag.state === "execucao" ? "Monitoramento Autonomo Ativo" : "Aguardando Comando");
 
     const speechEl = document.getElementById("insp-speech-box");
     if (ag.customPrompt) {
-      speechEl.textContent = `"Executando diretriz recebida: ${ag.customPrompt}"`;
+      speechEl.textContent = `Executando diretriz: ${ag.customPrompt}`;
     } else if (ag.state === "espera") {
-      speechEl.textContent = `"Plano determinístico RFC 8785 calculado para ${ag.projectId}. Aguardando sua assinatura criptográfica Ed25519 para iniciar no Git Worktree."`;
+      speechEl.textContent = `Plano deterministico RFC 8785 calculado para ${ag.projectId}. Aguardando assinatura Ed25519 para liberar Git Worktree.`;
     } else if (ag.state === "execucao") {
-      speechEl.textContent = `"Processando telemetria e operando tarefas do departamento ${ag.deptName} em conformidade com P1-P10."`;
+      speechEl.textContent = ag.currentStep || `Processando telemetria e operando tarefas do departamento ${ag.deptName} (P1-P10).`;
     } else {
-      speechEl.textContent = `"Estação pronta no ${ag.floorLabel}. Envie um comando abaixo para acionar dispositivos, WhatsApp ou código."`;
+      speechEl.textContent = `Estacao pronta no ${ag.floorLabel}. Envie um comando abaixo para acionar dispositivos, WhatsApp ou codigo.`;
     }
+
+    renderInspectorLogs(ag);
 
     // Crypto Plan Hash & HITL Approval visibility
     const cryptoBox = document.getElementById("insp-crypto-box");
@@ -1831,14 +1972,22 @@
         ag.taskId = pending.task_id;
         ag.planHash = pending.plan_hash;
         ag.challengeToken = pending.challenge_token;
+        if (pending.prompt) ag.customPrompt = pending.prompt;
+        ag.currentStep = "Aguardando assinatura Ed25519 (HITL)";
       } else if (deptEntry && deptEntry.state && deptEntry.state !== "repouso" && ag.index % 2 === 0) {
         nextState = deptEntry.state;
+        ag.currentStep = `Operando tarefa em ${ag.deptName}`;
       } else if (stEntry && stEntry.state && stEntry.state !== "repouso") {
         nextState = stEntry.state;
+        ag.currentStep = `Pipeline ativo em ${ag.projectId}`;
       } else if (ag.customPrompt) {
         nextState = "execucao";
+        ag.currentStep = `Executando: ${truncateText(ag.customPrompt, 40)}`;
       }
 
+      if (ag.state !== nextState) {
+        pushAgentLog(ag, `[STATE] Transicao para ${nextState.toUpperCase()} (${ag.taskId || ag.projectId}).`);
+      }
       setAgentVisualState(ag, nextState);
     });
 
@@ -1877,6 +2026,11 @@
       ag.badgeEl.className = `agent-badge-3d state-${newState}`;
       const dot = ag.badgeEl.querySelector(".ag-dot");
       if (dot) dot.className = `ag-dot ${newState}`;
+      const pill = ag.badgeEl.querySelector(".ag-status-pill");
+      if (pill) {
+        pill.className = `ag-status-pill ${newState}`;
+        pill.textContent = formatAgentBadgeStatus(ag);
+      }
     }
   }
 
@@ -1890,6 +2044,8 @@
     if (!promptText) return;
 
     ag.customPrompt = promptText;
+    ag.currentStep = `Executando: ${truncateText(promptText, 40)}`;
+    pushAgentLog(ag, `[CMD] Nova diretriz atribuida: "${promptText}"`);
     setAgentVisualState(ag, "execucao");
     renderDepartmentsSidebar();
 
@@ -1926,7 +2082,7 @@
     inputEl.value = "";
     if (feedbackEl) {
       feedbackEl.style.display = "block";
-      feedbackEl.textContent = `✅ Comando enviado para ${ag.fullTitle}! Tarefa em execução.`;
+      feedbackEl.textContent = `Comando enviado para ${ag.fullTitle}. Tarefa em execucao.`;
     }
     openAgentInspector(ag.id);
     await pollOfficeState();
@@ -1960,7 +2116,10 @@
           ag.taskId = data.task_id;
           ag.planHash = data.plan_hash;
           ag.challengeToken = data.challenge_token;
+          ag.currentStep = "Aguardando assinatura Ed25519 (HITL)";
+          pushAgentLog(ag, `[HITL] Anomalia detectada em ${targetProject}; plano ${String(data.plan_hash).slice(0, 12)}... aguardando aprovacao.`);
           setAgentVisualState(ag, "espera");
+          renderDepartmentsSidebar();
           openAgentInspector(ag.id);
         }
       }
@@ -1993,7 +2152,10 @@
           `[APPROVED] Assinatura Ed25519 verificada (${res.signature || "OK"}). AgyRunner executando worktree isolado!`
         );
         if (ag) {
+          ag.currentStep = "Executando plano aprovado no Git Worktree";
+          pushAgentLog(ag, `[APPROVED] Assinatura Ed25519 verificada. Executando ${taskId} em worktree.`);
           setAgentVisualState(ag, "execucao");
+          renderDepartmentsSidebar();
           openAgentInspector(ag.id);
         }
         await pollOfficeState();
@@ -2041,35 +2203,55 @@
         ag.haloMesh.position.y = 1.62 + Math.sin(elapsed * 3.5 + ag.index) * 0.06;
       }
 
-      if (ag.isWalker && ag.state !== "espera") {
-        // Walk back and forth along department corridor
-        const wave = Math.sin(elapsed * ag.walkSpeed + ag.walkPhase);
-        const dir = Math.cos(elapsed * ag.walkSpeed + ag.walkPhase) >= 0 ? 1 : -1;
+      if (ag.state === "repouso" && ag.isWalker) {
+        // Gentle stroll in common/corridor area ONLY while idle ('repouso')
+        const speedFactor = ag.walkSpeed * 0.65;
+        const wave = Math.sin(elapsed * speedFactor + ag.walkPhase);
+        const dir = Math.cos(elapsed * speedFactor + ag.walkPhase) >= 0 ? 1 : -1;
         ag.meshGroup.position.x = ag.walkOriginX + (wave * 0.5 + 0.5) * ag.walkRangeX;
         ag.meshGroup.position.z = 0.0;
         ag.meshGroup.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
 
-        // Walking arm & leg swing
-        const swing = Math.sin(elapsed * 7.5 + ag.index) * 0.45;
+        // Calm walking arm & leg swing
+        const swing = Math.sin(elapsed * 5.5 + ag.index) * 0.38;
         ag.leftLeg.rotation.x = swing;
         ag.rightLeg.rotation.x = -swing;
-        ag.leftArm.rotation.x = -swing * 0.7;
-        ag.rightArm.rotation.x = swing * 0.7;
-      } else if (ag.state === "espera") {
-        // Waving arms for HITL attention
-        ag.leftArm.rotation.x = -2.4 + Math.sin(elapsed * 8 + ag.index) * 0.35;
-        ag.rightArm.rotation.x = -2.4 + Math.cos(elapsed * 8 + ag.index) * 0.35;
-        ag.headMesh.rotation.y = Math.sin(elapsed * 3) * 0.25;
-      } else if (ag.state === "execucao") {
-        // Rapid keyboard typing animation at desk
-        ag.leftArm.rotation.x = -0.85 + Math.sin(elapsed * 14 + ag.index) * 0.18;
-        ag.rightArm.rotation.x = -0.85 + Math.cos(elapsed * 14 + ag.index) * 0.18;
-        ag.headMesh.rotation.y = Math.sin(elapsed * 1.8 + ag.index) * 0.12;
+        ag.leftArm.rotation.x = -swing * 0.6;
+        ag.rightArm.rotation.x = swing * 0.6;
       } else {
-        // Gentle breathing idle posture
-        ag.leftArm.rotation.x = -0.35 + Math.sin(elapsed * 2 + ag.index) * 0.04;
-        ag.rightArm.rotation.x = -0.35 + Math.cos(elapsed * 2 + ag.index) * 0.04;
-        ag.headMesh.rotation.y = Math.sin(elapsed * 0.9 + ag.index) * 0.08;
+        // Working agents ('execucao', 'alerta', 'espera') and seated idle agents stay at their desk facing monitor
+        if (ag.seatLocalPos) {
+          if (ag.meshGroup.position.distanceToSquared(ag.seatLocalPos) > 0.0004) {
+            ag.meshGroup.position.lerp(ag.seatLocalPos, Math.min(1, dt * 12));
+          } else {
+            ag.meshGroup.position.copy(ag.seatLocalPos);
+          }
+        }
+        ag.meshGroup.rotation.y = Math.PI; // Facing desk monitor (-Z)
+        ag.leftLeg.rotation.x = 0;
+        ag.rightLeg.rotation.x = 0;
+
+        if (ag.state === "espera") {
+          // Seated HITL attention posture at desk (raised hand / waiting)
+          ag.leftArm.rotation.x = -0.55 + Math.sin(elapsed * 2.5 + ag.index) * 0.08;
+          ag.rightArm.rotation.x = -2.1 + Math.sin(elapsed * 5 + ag.index) * 0.22;
+          ag.headMesh.rotation.y = Math.sin(elapsed * 2.4 + ag.index) * 0.22;
+        } else if (ag.state === "alerta") {
+          // Seated alert posture at desk (scanning monitor)
+          ag.leftArm.rotation.x = -0.9 + Math.sin(elapsed * 6 + ag.index) * 0.1;
+          ag.rightArm.rotation.x = -0.9 + Math.cos(elapsed * 6 + ag.index) * 0.1;
+          ag.headMesh.rotation.y = Math.sin(elapsed * 4.5 + ag.index) * 0.28;
+        } else if (ag.state === "execucao") {
+          // Rapid keyboard typing animation seated at desk
+          ag.leftArm.rotation.x = -0.85 + Math.sin(elapsed * 14 + ag.index) * 0.18;
+          ag.rightArm.rotation.x = -0.85 + Math.cos(elapsed * 14 + ag.index) * 0.18;
+          ag.headMesh.rotation.y = Math.sin(elapsed * 1.8 + ag.index) * 0.12;
+        } else {
+          // Gentle breathing idle posture at desk
+          ag.leftArm.rotation.x = -0.35 + Math.sin(elapsed * 2 + ag.index) * 0.04;
+          ag.rightArm.rotation.x = -0.35 + Math.cos(elapsed * 2 + ag.index) * 0.04;
+          ag.headMesh.rotation.y = Math.sin(elapsed * 0.9 + ag.index) * 0.08;
+        }
       }
     });
 
@@ -2109,7 +2291,7 @@
       });
     });
 
-    // Bottom floating blue CTA: "🏢 Entrar no prédio"
+    // Bottom floating CTA: "Entrar no prédio"
     const btnEnter = document.getElementById("btn-enter-building");
     if (btnEnter) {
       btnEnter.addEventListener("click", () => {
@@ -2123,8 +2305,16 @@
     if (btnCollapseDepts) {
       btnCollapseDepts.addEventListener("click", () => {
         const panel = document.getElementById("departments-panel");
-        panel.classList.toggle("minimized");
-        btnCollapseDepts.textContent = panel.classList.contains("minimized") ? "▸" : "▾";
+        if (panel) panel.classList.toggle("minimized");
+      });
+    }
+
+    // Collapse / Expand Live Activity section
+    const liveToggleHeader = document.getElementById("live-activity-toggle");
+    if (liveToggleHeader) {
+      liveToggleHeader.addEventListener("click", () => {
+        const sec = document.getElementById("live-activity-section");
+        if (sec) sec.classList.toggle("collapsed");
       });
     }
 

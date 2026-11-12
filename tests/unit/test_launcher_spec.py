@@ -81,6 +81,9 @@ class TestLauncherAndWahaCompose(unittest.TestCase):
         self.assertIn("3000", start_ps1)
         self.assertIn("serve_vibecraft.py", start_ps1)
         self.assertIn("run_execution_bridge.py", start_ps1)
+        self.assertIn("docker info", start_ps1)
+        self.assertIn("docker compose -f infra/compose/docker-compose.dev.yml up -d waha", start_ps1)
+        self.assertIn("Docker Desktop", start_ps1)
 
         # Validate stop_agentic_os.bat contents
         with open(STOP_BAT_PATH, "r", encoding="utf-8", errors="ignore") as f:

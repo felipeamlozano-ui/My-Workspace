@@ -20,8 +20,9 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from unittest.mock import MagicMock, patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CORE_DIR = REPO_ROOT / "core"
@@ -166,6 +167,40 @@ class TestVibecraftState(unittest.TestCase):
         final_task = self.server_state.orchestrator.repo.get(task_id)
         self.assertIn(final_task.status, (TaskState.EXECUTING, TaskState.COMPLETED))
 
+    def test_waha_status_probe_states(self):
+        """Verify WAHA probe returns online, qr_pending, and offline accurately."""
+        def _mock_resp(payload: list):
+            cm = MagicMock()
+            resp = MagicMock()
+            resp.read.return_value = json.dumps(payload).encode("utf-8")
+            cm.__enter__.return_value = resp
+            cm.__exit__.return_value = False
+            return cm
+
+        with patch("scripts.serve_vibecraft.urllib.request.urlopen", side_effect=URLError("conn refused")):
+            res_off = self.server_state.get_waha_status()
+            self.assertEqual(res_off["status"], "offline")
+            self.assertEqual(res_off["dashboard_url"], "http://127.0.0.1:3000/dashboard")
+            state_off = self.server_state.get_consolidated_state()
+            self.assertEqual(state_off["hud"]["waha"], "offline")
+
+        for pending_status in ("SCAN_QR_CODE", "STARTING", "STOPPED"):
+            with patch(
+                "scripts.serve_vibecraft.urllib.request.urlopen",
+                return_value=_mock_resp([{"name": "default", "status": pending_status}]),
+            ):
+                res_qr = self.server_state.get_waha_status()
+                self.assertEqual(res_qr["status"], "qr_pending")
+
+        with patch(
+            "scripts.serve_vibecraft.urllib.request.urlopen",
+            return_value=_mock_resp([{"name": "default", "status": "WORKING"}]),
+        ):
+            res_on = self.server_state.get_waha_status()
+            self.assertEqual(res_on["status"], "online")
+            state_on = self.server_state.get_consolidated_state()
+            self.assertEqual(state_on["hud"]["waha"], "online")
+
 
 class TestVibecraftHttpServer(unittest.TestCase):
     """Test HTTP endpoints and security headers via loopback test server."""
@@ -246,6 +281,15 @@ class TestVibecraftHttpServer(unittest.TestCase):
             self.assertEqual(data["status"], "online")
             self.assertIn("stations", data)
             self.assertIn("agrosense", data["stations"])
+
+    def test_get_api_waha_status(self):
+        url = f"http://127.0.0.1:{self.port}/api/waha/status"
+        req = Request(url)
+        with urlopen(req) as resp:
+            self.assertEqual(resp.status, 200)
+            data = json.loads(resp.read().decode("utf-8"))
+            self.assertIn(data["status"], ("online", "qr_pending", "offline"))
+            self.assertEqual(data["dashboard_url"], "http://127.0.0.1:3000/dashboard")
 
     def test_post_trigger_and_approve_endpoints(self):
         # 1. POST /api/office/trigger

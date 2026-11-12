@@ -16,17 +16,16 @@
   <!-- Top Center Floating Floor Cutaway Pill Selector -->
   <nav class="floor-selector-pill" id="floor-selector" aria-label="Seletor de Andares">
     <button class="floor-btn active" data-floor="fachada" id="btn-floor-fachada">
-      🏢 Fachada
+      <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="4" y="3" width="16" height="18" rx="1"></rect>
+        <path d="M9 21v-4h6v4"></path>
+        <path d="M8 7h2M14 7h2M8 11h2M14 11h2"></path>
+      </svg>
+      <span>Fachada</span>
     </button>
-    <button class="floor-btn" data-floor="terreo" id="btn-floor-terreo">
-      Térreo
-    </button>
-    <button class="floor-btn" data-floor="andar_1" id="btn-floor-1">
-      1º andar
-    </button>
-    <button class="floor-btn" data-floor="andar_2" id="btn-floor-2">
-      2º andar
-    </button>
+    <button class="floor-btn" data-floor="terreo" id="btn-floor-terreo">Térreo</button>
+    <button class="floor-btn" data-floor="andar_1" id="btn-floor-1">1º andar</button>
+    <button class="floor-btn" data-floor="andar_2" id="btn-floor-2">2º andar</button>
   </nav>
 
   <!-- Top Right System Telemetry & Quick Trigger HUD -->
@@ -40,50 +39,62 @@
     <div class="sys-pills">
       <div class="sys-pill" id="hud-supabase" title="Supabase Local / PostgreSQL">
         <span class="status-dot green"></span>
-        <span>DB: <strong id="val-supabase">ON</strong></span>
+        <span>DB <strong id="val-supabase">ON</strong></span>
       </div>
       <div class="sys-pill" id="hud-waha" title="WAHA WhatsApp Gateway (NOWEB)">
         <span class="status-dot green"></span>
-        <span>WAHA: <strong id="val-waha">ON</strong></span>
+        <span>WAHA <strong id="val-waha">ON</strong></span>
       </div>
       <div class="sys-pill" id="hud-bridge" title="ExecutionBridge &amp; Git Worktrees">
         <span class="status-dot blue"></span>
-        <span>BRIDGE: <strong id="val-workers">ATIVO</strong></span>
+        <span>BRIDGE <strong id="val-workers">ATIVO</strong></span>
       </div>
       <div class="sys-pill" id="hud-findings" title="Achados no Vault">
         <span class="status-dot purple"></span>
-        <span>VAULT: <strong id="val-findings">0</strong></span>
+        <span>VAULT <strong id="val-findings">0</strong></span>
       </div>
     </div>
 
     <div class="hud-actions">
       <button class="action-pill btn-warn" id="btn-trigger-anomaly" title="Simular Anomalia IoT no AgroSense">
-        ⚡ Simular Anomalia
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span>Simular Anomalia</span>
       </button>
       <button class="action-pill btn-cmd" id="btn-open-global-cmd" title="Enviar Comando para Qualquer Agente ou Equipe">
-        🎯 Novo Comando
+        <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 17 10 11 4 5"></polyline>
+          <line x1="12" y1="19" x2="20" y2="19"></line>
+        </svg>
+        <span>Novo Comando</span>
       </button>
-      <button class="action-pill btn-icon" id="btn-reset-camera" title="Resetar Câmera 3D">
-        🎥
+      <button class="action-pill btn-icon" id="btn-reset-camera" title="Resetar Câmera 3D" aria-label="Resetar Câmera 3D">
+        <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
       </button>
-      <button class="action-pill btn-icon" id="btn-toggle-logs" title="Abrir/Fechar Console de Telemetria">
-        📟
+      <button class="action-pill btn-icon" id="btn-toggle-logs" title="Abrir/Fechar Console de Telemetria" aria-label="Console de Telemetria">
+        <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
       </button>
     </div>
   </header>
 
-  <!-- Top-Left Dark Glass Panel: DEPARTAMENTOS (9 Departments + Summary) -->
+  <!-- Top-Left Dark Architectural Panel: ATIVIDADE AO VIVO + DEPARTAMENTOS -->
   <aside class="departments-panel glass-panel" id="departments-panel">
     <div class="panel-header">
       <div class="panel-title-wrap">
-        <span class="panel-title">DEPARTAMENTOS</span>
-        <span class="panel-subtitle">9 Salas • 3 Andares • 56 Agentes IA</span>
+        <span class="panel-title">OPERACAO 3D HQ</span>
+        <span class="panel-subtitle">9 Salas / 3 Andares / 56 Agentes</span>
       </div>
-      <button class="panel-collapse-btn" id="btn-collapse-depts" title="Minimizar/Expandir Painel">▾</button>
-    </div>
-
-    <div class="departments-list" id="departments-list">
-      <!-- Populated dynamically by office.js with the 9 canonical departments -->
+      <button class="panel-collapse-btn" id="btn-collapse-depts" title="Minimizar/Expandir Painel" aria-label="Minimizar/Expandir Painel">
+        <svg class="ui-icon chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
     </div>
 
     <div class="departments-summary" id="departments-summary">
@@ -94,18 +105,45 @@
       <div class="summary-divider"></div>
       <div class="summary-item">
         <span class="sum-val text-blue" id="sum-working-agents">18</span>
-        <span class="sum-label">Trabalhando</span>
+        <span class="sum-label">Executando</span>
       </div>
       <div class="summary-divider"></div>
       <div class="summary-item">
         <span class="sum-val text-purple" id="sum-waiting-agents">0</span>
-        <span class="sum-label">Aprovação HITL</span>
+        <span class="sum-label">HITL</span>
       </div>
     </div>
 
+    <!-- Live Activity Feed: Active/Waiting Agents & Current Step -->
+    <section class="live-activity-section" id="live-activity-section">
+      <div class="section-sub-header" id="live-activity-toggle">
+        <div class="section-sub-left">
+          <span class="live-pulse-dot"></span>
+          <span class="section-sub-title">ATIVIDADE AO VIVO</span>
+          <span class="live-count-pill" id="live-activity-count">0</span>
+        </div>
+        <button type="button" class="section-toggle-btn" id="btn-toggle-live-feed" title="Recolher/Expandir Atividade ao Vivo" aria-label="Recolher/Expandir Atividade ao Vivo">
+          <svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+      </div>
+      <div class="live-activity-list" id="live-activity-list">
+        <!-- Populated dynamically by office.js -->
+      </div>
+    </section>
+
+    <div class="dept-section-divider">
+      <span>DEPARTAMENTOS</span>
+    </div>
+
+    <div class="departments-list" id="departments-list">
+      <!-- Populated dynamically by office.js with the 9 canonical departments -->
+    </div>
+
     <div class="legend-bar">
-      <span class="leg-item"><i class="leg-dot repouso"></i>Repouso</span>
-      <span class="leg-item"><i class="leg-dot execucao"></i>Execução</span>
+      <span class="leg-item"><i class="leg-dot repouso"></i>Ocioso</span>
+      <span class="leg-item"><i class="leg-dot execucao"></i>Executando</span>
       <span class="leg-item"><i class="leg-dot alerta"></i>Alerta</span>
       <span class="leg-item"><i class="leg-dot espera"></i>HITL</span>
     </div>
@@ -114,19 +152,24 @@
   <!-- Bottom Center Floating CTA Button (Visible in Fachada Mode) -->
   <div class="bottom-cta-wrap" id="facade-cta-wrap">
     <button class="btn-enter-building" id="btn-enter-building">
-      🏢 Entrar no prédio
+      <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+        <polyline points="10 17 15 12 10 7"></polyline>
+        <line x1="15" y1="12" x2="3" y2="12"></line>
+      </svg>
+      <span>Entrar no prédio</span>
     </button>
   </div>
 
   <!-- Bottom-Left Camera Controls Hint -->
   <div class="camera-hint-pill" id="camera-hint">
-    <span>🖱️ <strong>Arrastar Esq:</strong> Girar 3D</span>
-    <span class="sep">•</span>
-    <span><strong>Arrastar Dir / Shift:</strong> Mover (Pan)</span>
-    <span class="sep">•</span>
+    <span><strong>Arrastar Esq:</strong> Orbitar</span>
+    <span class="sep">/</span>
+    <span><strong>Arrastar Dir / Shift:</strong> Mover</span>
+    <span class="sep">/</span>
     <span><strong>Scroll:</strong> Zoom</span>
-    <span class="sep">•</span>
-    <span><strong>Clique no Agente:</strong> Inspecionar / Comandar</span>
+    <span class="sep">/</span>
+    <span><strong>Clique no Agente:</strong> Inspecionar</span>
   </div>
 
   <!-- 3D Hover Tooltip -->
@@ -136,16 +179,34 @@
   <div class="inspector-backdrop" id="agent-inspector-modal" style="display: none;">
     <div class="inspector-card glass-panel">
       <div class="inspector-header">
-        <div class="inspector-avatar" id="insp-avatar">🤖</div>
+        <div class="inspector-avatar" id="insp-avatar" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+            <line x1="9" y1="1" x2="9" y2="4"></line>
+            <line x1="15" y1="1" x2="15" y2="4"></line>
+            <line x1="9" y1="20" x2="9" y2="23"></line>
+            <line x1="15" y1="20" x2="15" y2="23"></line>
+            <line x1="20" y1="9" x2="23" y2="9"></line>
+            <line x1="20" y1="14" x2="23" y2="14"></line>
+            <line x1="1" y1="9" x2="4" y2="9"></line>
+            <line x1="1" y1="14" x2="4" y2="14"></line>
+          </svg>
+        </div>
         <div class="inspector-title-block">
           <div class="inspector-badges-row">
             <span class="insp-floor-badge" id="insp-floor-badge">1º Andar</span>
-            <span class="insp-status-badge execucao" id="insp-status-badge">🔵 EXECUÇÃO</span>
+            <span class="insp-status-badge execucao" id="insp-status-badge">EXECUTANDO</span>
           </div>
           <h2 id="insp-agent-name">Engenheiro AgroSense #01</h2>
-          <p id="insp-agent-role">Engenharia &amp; Projetos • Estação AgroSense</p>
+          <p id="insp-agent-role">Engenharia &amp; Projetos / Estação AgroSense</p>
         </div>
-        <button class="inspector-close" id="insp-close-btn" title="Fechar (ESC)">✕</button>
+        <button class="inspector-close" id="insp-close-btn" title="Fechar (ESC)" aria-label="Fechar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
 
       <div class="inspector-body">
@@ -171,17 +232,27 @@
           </div>
 
           <div class="insp-speech-box" id="insp-speech-box">
-            "Analisando telemetria e aguardando diretrizes de execução."
+            Analisando telemetria e aguardando diretrizes de execução.
+          </div>
+
+          <!-- Live Execution Log Lines -->
+          <div class="insp-logs-box" id="insp-logs-box">
+            <div class="insp-logs-header">
+              <span>LOG DE EXECUCAO AO VIVO</span>
+            </div>
+            <div class="insp-log-stream" id="insp-log-stream">
+              <div class="insp-log-line">[--:--:--] Aguardando eventos de execução.</div>
+            </div>
           </div>
 
           <!-- RFC 8785 Plan Hash & Challenge Block -->
           <div class="insp-crypto-box" id="insp-crypto-box" style="display: none;">
             <div class="crypto-row">
-              <span class="crypto-label">RFC 8785 Plan Hash (JCS SHA-256):</span>
+              <span class="crypto-label">RFC 8785 Plan Hash (JCS SHA-256)</span>
               <code class="crypto-code" id="insp-plan-hash">--</code>
             </div>
             <div class="crypto-row">
-              <span class="crypto-label">Token de Desafio (128-bit):</span>
+              <span class="crypto-label">Token de Desafio (128-bit)</span>
               <code class="crypto-code" id="insp-challenge-token">--</code>
             </div>
           </div>
@@ -189,11 +260,15 @@
           <!-- HITL Ed25519 One-Click Approval Box -->
           <div class="insp-approval-box" id="insp-approval-box" style="display: none;">
             <div class="approval-banner">
-              <span>🟣 <strong>Aprovação Humana Necessária (GOV-006 / P3)</strong></span>
-              <p>Este agente gerou um plano determinístico e aguarda sua assinatura Ed25519 para liberar o Git Worktree.</p>
+              <strong>Aprovação Humana Necessária (GOV-006 / P3)</strong>
+              <p>Plano determinístico pronto. Assine com Ed25519 para liberar a execução no Git Worktree.</p>
             </div>
             <button class="btn-approve-ed25519" id="insp-btn-approve">
-              🔐 Assinar e Aprovar com Ed25519 (POST /api/office/approve)
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+              <span>Assinar e Aprovar Ed25519</span>
             </button>
           </div>
         </div>
@@ -201,24 +276,28 @@
         <!-- Custom Command Assignment Form (POST /api/office/command) -->
         <div class="insp-section cmd-section">
           <label class="cmd-label" for="insp-command-input">
-            🎯 Enviar Comando Direto ao Agente / Equipe (Notebook, Dispositivos, WhatsApp ou Repositório):
+            Atribuir Comando Direto (Notebook, Dispositivos, WhatsApp ou Repositório)
           </label>
           <div class="cmd-presets">
-            <button type="button" class="preset-chip" data-prompt="Executar diagnóstico completo nos sensores AgroSense e gerar relatório no Vault">🌱 Diagnóstico AgroSense</button>
-            <button type="button" class="preset-chip" data-prompt="Auditar políticas PathGuard e verificar integridade das chaves Ed25519">🛡️ Auditar Segurança</button>
-            <button type="button" class="preset-chip" data-prompt="Sincronizar fila Outbox do WhatsApp WAHA e enviar resumo diário">💬 Sincronizar WhatsApp</button>
-            <button type="button" class="preset-chip" data-prompt="Rodar suíte de testes automatizados em worktree isolado">🧪 Rodar Testes</button>
+            <button type="button" class="preset-chip" data-prompt="Executar diagnóstico completo nos sensores AgroSense e gerar relatório no Vault">Diagnóstico AgroSense</button>
+            <button type="button" class="preset-chip" data-prompt="Auditar políticas PathGuard e verificar integridade das chaves Ed25519">Auditar Segurança</button>
+            <button type="button" class="preset-chip" data-prompt="Sincronizar fila Outbox do WhatsApp WAHA e enviar resumo diário">Sincronizar WhatsApp</button>
+            <button type="button" class="preset-chip" data-prompt="Rodar suíte de testes automatizados em worktree isolado">Rodar Testes</button>
           </div>
           <div class="cmd-input-row">
             <input
               type="text"
               id="insp-command-input"
               class="cmd-input"
-              placeholder="Digite uma instrução ou tarefa para este agente executar..."
+              placeholder="Digite uma instrução ou tarefa para este agente..."
               autocomplete="off"
             />
             <button type="button" class="btn-send-cmd" id="insp-btn-send-cmd">
-              🚀 Enviar Comando
+              <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+              <span>Enviar</span>
             </button>
           </div>
           <div class="cmd-feedback" id="insp-cmd-feedback" style="display: none;"></div>
@@ -226,8 +305,8 @@
       </div>
 
       <div class="inspector-footer">
-        <button class="footer-btn" id="insp-btn-trigger-station">⚡ Simular Anomalia neste Setor</button>
-        <button class="footer-btn secondary" id="insp-btn-focus-cam">🎯 Focar Câmera 3D</button>
+        <button class="footer-btn" id="insp-btn-trigger-station">Simular Anomalia no Setor</button>
+        <button class="footer-btn secondary" id="insp-btn-focus-cam">Focar Câmera 3D</button>
         <button class="footer-btn subtle" id="insp-btn-close-footer">Fechar</button>
       </div>
     </div>
@@ -237,12 +316,19 @@
   <section class="telemetry-drawer glass-panel collapsed" id="telemetry-drawer">
     <div class="telemetry-header" id="telemetry-header-bar">
       <div class="tel-title">
-        <span>📟</span>
-        <span>TELEMETRIA EM TEMPO REAL &amp; COMANDOS</span>
+        <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 17 10 11 4 5"></polyline>
+          <line x1="12" y1="19" x2="20" y2="19"></line>
+        </svg>
+        <span>TELEMETRIA &amp; AUDITORIA</span>
       </div>
       <div class="tel-actions">
         <button class="tel-btn" id="btn-clear-logs">Limpar</button>
-        <button class="tel-btn" id="btn-close-logs">▾</button>
+        <button class="tel-btn" id="btn-close-logs" aria-label="Alternar Console">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
       </div>
     </div>
     <div class="telemetry-body" id="console-stream">
