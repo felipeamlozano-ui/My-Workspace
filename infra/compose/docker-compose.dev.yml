@@ -1,0 +1,120 @@
+services:
+  agentic-db:
+    image: postgres:16-alpine
+    container_name: agentic-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: agentic_dev_password
+      POSTGRES_DB: postgres
+      POSTGRES_MULTIPLE_DATABASES: "n8n_db,ops_db,taskosaur_db"
+    volumes:
+      - agentic_db_data:/var/lib/postgresql/data
+      - ../docker/postgres/init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - agentic-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  egress-proxy:
+    build:
+      context: ../docker/squid
+      dockerfile: Dockerfile
+    image: agentic-os/egress-proxy:latest
+    container_name: egress-proxy
+    restart: unless-stopped
+    volumes:
+      - ../docker/squid/squid.conf:/etc/squid/squid.conf:ro
+      - ../docker/squid/allowed_domains.txt:/etc/squid/allowed_domains.txt:ro
+    ports:
+      - "127.0.0.1:3128:3128"
+    networks:
+      - agentic-net
+      - egress-net
+    healthcheck:
+      test: ["CMD-SHELL", "squidclient -p 3128 mgr:info || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    restart: unless-stopped
+    depends_on:
+      agentic-db:
+        condition: service_healthy
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=agentic-db
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n_db
+      - DB_POSTGRESDB_USER=postgres
+      - DB_POSTGRESDB_PASSWORD=agentic_dev_password
+      - NODES_EXCLUDE=["n8n-nodes-base.executeCommand"]
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=true
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+      - HTTP_PROXY=http://egress-proxy:3128
+      - HTTPS_PROXY=http://egress-proxy:3128
+      - N8N_HOST=127.0.0.1
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://127.0.0.1:5678/
+      - GENERIC_TIMEZONE=America/Sao_Paulo
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - agentic-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  core-api:
+    image: python:3.11-slim
+    container_name: core-api
+    restart: unless-stopped
+    depends_on:
+      agentic-db:
+        condition: service_healthy
+    working_dir: /app
+    command: ["uvicorn", "mcp.vault_mcp.server:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      - DATABASE_URL=postgresql://postgres:agentic_dev_password@agentic-db:5432/ops_db
+      - HTTP_PROXY=http://egress-proxy:3128
+      - HTTPS_PROXY=http://egress-proxy:3128
+      - NO_PROXY=agentic-db,localhost,127.0.0.1
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ../..:/app:ro
+    networks:
+      - agentic-net
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8000/openapi.json\")' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  agentic-net:
+    driver: bridge
+    internal: true
+  egress-net:
+    driver: bridge
+
+volumes:
+  agentic_db_data:
+  n8n_data:

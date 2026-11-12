@@ -63,6 +63,9 @@ PROJECT_NAMES: List[str] = [
     "ruinrunner",
     "coffeinsight",
     "psoo",
+    "jogoespanhol",
+    "cargame",
+    "flappybird",
 ]
 
 CONSTITUTIONAL_RULES: List[str] = [f"GOV-{i:03d}" for i in range(1, 15)]
@@ -548,7 +551,7 @@ class VaultVerifier:
             ("Link Simbólico Dual-Path (agentic-os)", self.check_dual_path_symlink),
             ("Chaves Criptográficas Ed25519 (0600 / 0644)", self.check_cryptographic_keys),
             ("Constituição do Cofre agent.md (Princípios, agy, GOV-001..014)", self.check_constitution),
-            ("Templates, Fichas de Projeto (5), hub.md e projects.yaml", self.check_templates_and_projects),
+            (f"Templates, Fichas de Projeto ({len(PROJECT_NAMES)}), hub.md e projects.yaml", self.check_templates_and_projects),
             ("Scripts de Host (py_compile, bash -n, 0755) e .agents/hooks.json", self.check_support_scripts_and_hooks),
             ("Registros de Decisão ADR-001..006, README e CONTRIBUTING", self.check_adrs_and_docs),
             ("Conformidade de Segurança e Higiene (.gitignore)", self.check_gitignore_compliance),

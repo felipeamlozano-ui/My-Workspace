@@ -15,6 +15,9 @@
 - [[01-Projects/ruinrunner|RuinRunner]] — Motor tático com ponte FFI (Rust/Python).
 - [[01-Projects/coffeinsight|CoffeInsight]] — Telemetria de pós-colheita (Python/FastAPI/ESP32).
 - [[01-Projects/psoo|PSOO]] — Projeto acadêmico modular de sistemas orientados a objetos.
+- [[01-Projects/jogoespanhol|JogoEspanhol]] — Gamificação e aprendizado de espanhol (JavaScript/Canvas).
+- [[01-Projects/cargame|CarGame]] — Simulador de corrida arcade 2D (JavaScript/Phaser).
+- [[01-Projects/flappybird|FlappyBird]] — Arcade clássico em JavaScript e Canvas 2D.
 
 ## 3. Contratos de Arquitetura Ativos
 - Modelos e contratos registrados em `02-Contracts/`.

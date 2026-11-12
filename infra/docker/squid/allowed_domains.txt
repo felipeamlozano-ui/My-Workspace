@@ -1,0 +1,34 @@
+# Whitelist de domínios autorizados para saída via egress-proxy (Squid)
+# Diretriz GOV-008: Apenas endpoints explicitamente auditados são liberados
+
+# APIs de LLM e Provedores de Inteligência Artificial
+.openai.com
+api.openai.com
+.anthropic.com
+api.anthropic.com
+.groq.com
+api.groq.com
+.cohere.ai
+api.cohere.ai
+.together.xyz
+api.together.ai
+.openrouter.ai
+openrouter.ai
+
+# Repositórios de Modelos e Pacotes Oficiais
+.huggingface.co
+huggingface.co
+.github.com
+api.github.com
+raw.githubusercontent.com
+.pypi.org
+pypi.org
+files.pythonhosted.org
+
+# Mensageria e Webhooks Autorizados (ex: WhatsApp Business API / Meta)
+.facebook.com
+graph.facebook.com
+.meta.com
+
+# NTP / Sincronismo de Tempo
+pool.ntp.org

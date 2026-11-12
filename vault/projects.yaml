@@ -71,3 +71,41 @@ projects:
     test_command: "mvn test"
     budget_tokens_monthly: 500000
     description: "Projeto acadêmico de Programação de Sistemas Orientada a Objetos."
+
+  - id: "jogoespanhol"
+    name: "JogoEspanhol"
+    path: "repos/jogoespanhol"
+    primary_language: "javascript"
+    stack:
+      - "javascript"
+      - "html5-canvas"
+      - "web-audio"
+    agent_profile: "jogoespanhol_specialist"
+    test_command: "npm test"
+    budget_tokens_monthly: 600000
+    description: "Jogo interativo para aprendizado de espanhol com gamificação web."
+
+  - id: "cargame"
+    name: "CarGame"
+    path: "repos/cargame"
+    primary_language: "javascript"
+    stack:
+      - "javascript"
+      - "phaser"
+      - "canvas-2d"
+    agent_profile: "cargame_specialist"
+    test_command: "npm test"
+    budget_tokens_monthly: 600000
+    description: "Simulador de corrida arcade 2D com física simplificada."
+
+  - id: "flappybird"
+    name: "FlappyBird"
+    path: "repos/flappybird"
+    primary_language: "javascript"
+    stack:
+      - "javascript"
+      - "html5-canvas"
+    agent_profile: "flappybird_specialist"
+    test_command: "npm test"
+    budget_tokens_monthly: 500000
+    description: "Clone recreativo do clássico Flappy Bird em JavaScript e HTML5 Canvas."
