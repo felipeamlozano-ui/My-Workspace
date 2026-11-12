@@ -32,12 +32,12 @@ O BLOCO A do Agentic OS estabelece a infraestrutura fundamental, a modelagem de 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| 1 | M1: Fichas Canônicas e AST dos 7 Repositórios | Features 1-2: `vault/01-Projects/`, `vault/05-Graphify-Nodes/`, `vault/projects.yaml`, `scripts/verify_vault.py` | none | PLANNED |
-| 2 | M2: Docker Compose Unificado da Malha Core | Features 3-6: `infra/compose/docker-compose.dev.yml`, `infra/docker/postgres/init-multi-db.sh`, `infra/docker/squid/` | none | PLANNED |
-| 3 | M3: Supabase/Postgres Migrations, Roles & RLS | Features 7-9: `infra/supabase/migrations/` DDL, roles, RLS policies, `verify_approval_challenge` | none | PLANNED |
-| 4 | M4: FastMCP Server e Contratos | Features 10-12: `mcp/vault_mcp/server.py`, endpoints `/mcp`, `/openapi.json`, tools AST/Contract/Finding | M1 | PLANNED |
-| 5 | M5: Outbox Bridge Confiável | Features 13-15: `services/outbox_bridge/worker.py`, SKIP LOCKED, HMAC-SHA256, dispatch loop | M3 | PLANNED |
-| 6 | M6: Testes Integrados, Isolamento e Tag v0.3.0 | Feature 16: Suite unitária do Bloco A, `make verify-isolation`, `verify_vault.py`, commit e tag `v0.3.0-bloco-a` | M1, M2, M3, M4, M5 | PLANNED |
+| 1 | M1: Fichas Canônicas e AST dos 7 Repositórios | Features 1-2: `vault/01-Projects/`, `vault/05-Graphify-Nodes/`, `vault/projects.yaml`, `scripts/verify_vault.py` | none | DONE |
+| 2 | M2: Docker Compose Unificado da Malha Core | Features 3-6: `infra/compose/docker-compose.dev.yml`, `infra/docker/postgres/init-multi-db.sh`, `infra/docker/squid/` | none | DONE |
+| 3 | M3: Supabase/Postgres Migrations, Roles & RLS | Features 7-9: `infra/supabase/migrations/` DDL, roles, RLS policies, `verify_approval_challenge` | none | DONE |
+| 4 | M4: FastMCP Server e Contratos | Features 10-12: `mcp/vault_mcp/server.py`, endpoints `/mcp`, `/openapi.json`, tools AST/Contract/Finding | M1 | DONE |
+| 5 | M5: Outbox Bridge Confiável | Features 13-15: `services/outbox_bridge/worker.py`, SKIP LOCKED, HMAC-SHA256, dispatch loop | M3 | DONE |
+| 6 | M6: Testes Integrados, Isolamento e Tag v0.3.0 | Feature 16: Suite unitária do Bloco A, `make verify-isolation`, `verify_vault.py`, commit e tag `v0.3.0-bloco-a` | M1, M2, M3, M4, M5 | DONE |
 
 ## Interface Contracts
 ### 1. Fichas de Projeto & Grafo AST
