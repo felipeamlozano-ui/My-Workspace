@@ -442,20 +442,27 @@ class VibecraftServerState:
             self.notify_owner_whatsapp(reply)
             return {"handled": True, "mode": "approval_processed", "task_id": target_task.id, "decision": decision}
 
-        if command == "STATUS" or upper_body in ("STATUS", "/STATUS"):
+        is_status_query = (
+            command == "STATUS"
+            or upper_body in ("STATUS", "/STATUS")
+            or upper_body.startswith(("STATUS DOS", "STATUS DO", "STATUS DAS", "STATUS DA", "STATUS AGENTES", "STATUS GERAL"))
+        )
+        if is_status_query:
             with self._lock:
-                pending = [
-                    t for t in self.orchestrator.repo.list_all()
-                    if t.status == TaskState.AWAITING_APPROVAL
-                ]
-            if not pending:
-                self.notify_owner_whatsapp("📊 *Agentic OS*: Nenhuma aprovação pendente no momento.")
-            else:
-                lines = [f"• `{t.id[-8:]}` — {t.title}" for t in pending[:5]]
-                self.notify_owner_whatsapp(
-                    "⏳ *Aprovações Pendentes (HITL)*:\n" + "\n".join(lines) +
-                    "\n\nResponda `APPROVE <codigo>` ou `REJECT <codigo>`."
-                )
+                all_tasks = self.orchestrator.repo.list_all()
+                pending = [t for t in all_tasks if t.status == TaskState.AWAITING_APPROVAL]
+                running = [t for t in all_tasks if t.status in (TaskState.EXECUTING, TaskState.APPROVED, TaskState.PLANNING)]
+                done = [t for t in all_tasks if t.status == TaskState.COMPLETED]
+            lines = ["📊 *Status dos Agentes (Agentic OS)*"]
+            lines.append(f"• Em execução: {len(running)} | Aguardando HITL: {len(pending)} | Concluídas: {len(done)}")
+            if pending:
+                lines.append("\n⏳ *Aguardando sua confirmação:*")
+                lines.extend([f"• `{t.id[-8:]}` — {t.title}" for t in pending[:5]])
+                lines.append("Responda `APPROVE <codigo>` ou `REJECT <codigo>`.")
+            if running:
+                lines.append("\n⚙️ *Executando agora:*")
+                lines.extend([f"• `{t.id[-8:]}` — {t.title}" for t in running[:5]])
+            self.notify_owner_whatsapp("\n".join(lines))
             return {"handled": True, "mode": "status_reply", "pending_count": len(pending)}
 
         if command == "HELP" or upper_body in ("HELP", "/HELP", "AJUDA", "/AJUDA"):
@@ -475,6 +482,11 @@ class VibecraftServerState:
             prompt=body_text,
         )
         task_id = dispatch_res.get("task_id", "")
+        with self._lock:
+            created_task = self.orchestrator.repo.get(task_id)
+            if created_task is not None:
+                created_task.metadata["notify_whatsapp"] = True
+                self.orchestrator.repo.update(created_task)
         short_code = task_id[-8:] if len(task_id) >= 8 else task_id
         approval_msg = self.waha_adapter.format_approval_request(
             task_id=task_id,
@@ -916,8 +928,19 @@ class VibecraftServerState:
                         for cmd in self.command_history:
                             if cmd.get("task_id") == task_id:
                                 cmd["state"] = "repouso"
+                        finished = self.orchestrator.repo.get(task_id)
+                    if task.metadata.get("notify_whatsapp"):
+                        final_st = finished.status.value if finished else "completed"
+                        icon = "✅" if final_st == "completed" else "ℹ️"
+                        self.notify_owner_whatsapp(
+                            f"{icon} Tarefa `{task_id[-8:]}` finalizada com status `{final_st}`."
+                        )
                 except Exception as exc:
                     logger.error("Background task execution error on %s: %s", task_id, exc)
+                    if task.metadata.get("notify_whatsapp"):
+                        self.notify_owner_whatsapp(
+                            f"❌ Erro ao executar tarefa `{task_id[-8:]}`: {exc}"
+                        )
 
             t = threading.Thread(target=_run_bg, daemon=True, name=f"run-{task_id}")
             t.start()
