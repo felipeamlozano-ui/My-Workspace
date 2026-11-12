@@ -222,6 +222,9 @@ class VibecraftServerState:
         self.owner_whatsapp_jid: str = os.environ.get(
             "AGENTIC_OWNER_WHATSAPP_JID", "553588242754@c.us"
         ).strip()
+        self.owner_whatsapp_lid: str = os.environ.get(
+            "AGENTIC_OWNER_WHATSAPP_LID", ""
+        ).strip()
         self.waha_adapter = WahaChannelAdapter(
             base_url=os.environ.get("WAHA_BASE_URL", "http://127.0.0.1:3000"),
             session_name=os.environ.get("WAHA_SESSION_NAME", "default"),
@@ -375,11 +378,23 @@ class VibecraftServerState:
         from_me = payload.get("fromMe") is True
         body_text = str(payload.get("body") or payload.get("text") or "").strip()
 
+        me_info = raw_payload.get("me") if isinstance(raw_payload.get("me"), dict) else {}
+        me_lid = str(me_info.get("lid") or "").strip()
+        me_id = str(me_info.get("id") or "").strip()
+        if me_lid and (not me_id or self._same_whatsapp_jid(me_id, self.owner_whatsapp_jid)):
+            self.owner_whatsapp_lid = me_lid
+
+        owner_jids = [j for j in (self.owner_whatsapp_jid, self.owner_whatsapp_lid) if j]
+
         if not body_text:
             return {"handled": False, "reason": "empty_body"}
 
-        is_owner_self_chat = from_me and self._same_whatsapp_jid(to_id or from_id, self.owner_whatsapp_jid)
-        is_owner_inbound = (not from_me) and self._same_whatsapp_jid(from_id, self.owner_whatsapp_jid)
+        is_owner_self_chat = from_me and any(
+            self._same_whatsapp_jid(to_id or from_id, jid) for jid in owner_jids
+        )
+        is_owner_inbound = (not from_me) and any(
+            self._same_whatsapp_jid(from_id, jid) for jid in owner_jids
+        )
 
         # Case 1: External contact message -> NEVER reply to sender; notify owner only
         if not is_owner_self_chat and not is_owner_inbound:
@@ -418,6 +433,7 @@ class VibecraftServerState:
 
         normalized = self.waha_adapter.normalize(owner_raw)
         command = normalized.command if normalized else None
+        upper_body = body_text.strip().upper()
 
         if command in ("APPROVE", "REJECT") and normalized and normalized.command_args:
             code = normalized.command_args[0].strip()
@@ -450,7 +466,7 @@ class VibecraftServerState:
             self.notify_owner_whatsapp(reply)
             return {"handled": True, "mode": "approval_processed", "task_id": target_task.id, "decision": decision}
 
-        if command == "STATUS":
+        if command == "STATUS" or upper_body in ("STATUS", "/STATUS"):
             with self._lock:
                 pending = [
                     t for t in self.orchestrator.repo.list_all()
@@ -466,7 +482,7 @@ class VibecraftServerState:
                 )
             return {"handled": True, "mode": "status_reply", "pending_count": len(pending)}
 
-        if command == "HELP":
+        if command == "HELP" or upper_body in ("HELP", "/HELP", "AJUDA", "/AJUDA"):
             self.notify_owner_whatsapp(
                 "🤖 *Comandos Agentic OS (somente você)*:\n"
                 "• Envie qualquer tarefa em texto livre (ex.: _Preparar envio de confirmação da Fect_)\n"

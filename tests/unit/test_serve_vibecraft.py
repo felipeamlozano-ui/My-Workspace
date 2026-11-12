@@ -263,6 +263,22 @@ class TestVibecraftState(unittest.TestCase):
         self.assertEqual(appr_res["decision"], "approved")
         self.assertEqual(sent_messages[-1][0], "553588242754@c.us")
 
+        # 5. Owner self-chat via WhatsApp @lid (without 'to' field) works too
+        lid_res = self.server_state.handle_waha_webhook({
+            "event": "message.any",
+            "me": {"id": "553588242754@c.us", "lid": "22054774534287@lid"},
+            "payload": {
+                "id": "msg_owner_lid_1",
+                "from": "22054774534287@lid",
+                "fromMe": True,
+                "source": "app",
+                "body": "STATUS",
+            },
+        })
+        self.assertTrue(lid_res["handled"])
+        self.assertEqual(lid_res["mode"], "status_reply")
+        self.assertEqual(sent_messages[-1][0], "553588242754@c.us")
+
 
 class TestVibecraftHttpServer(unittest.TestCase):
     """Test HTTP endpoints and security headers via loopback test server."""
