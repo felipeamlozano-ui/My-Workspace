@@ -102,44 +102,45 @@ html, body {
 .room-banner-3d {
   position: absolute;
   transform: translate(-50%, -100%);
-  background: rgba(13, 15, 19, 0.88);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--glass-border-strong);
+  background: rgba(13, 15, 19, 0.62);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
-  padding: 4px 9px;
-  color: var(--text-main);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
+  padding: 2px 7px;
+  color: rgba(226, 232, 240, 0.85);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.15px;
   white-space: nowrap;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   pointer-events: auto;
   cursor: pointer;
   transition: opacity 0.2s ease, border-color 0.15s ease, background 0.15s ease;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .room-banner-3d:hover {
-  background: rgba(24, 27, 34, 0.96);
-  border-color: rgba(59, 130, 246, 0.65);
+  background: rgba(24, 27, 34, 0.92);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: var(--text-main);
 }
 
 .room-banner-3d .banner-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   display: inline-block;
 }
 
 .room-banner-3d .banner-count {
   font-family: var(--font-mono);
-  background: rgba(255, 255, 255, 0.08);
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 10px;
-  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 9px;
+  color: var(--text-muted);
 }
 
 /* Projected 3D Agent Floating Overhead Badges */
@@ -314,11 +315,11 @@ html, body {
 
 .departments-panel {
   position: fixed;
-  top: 16px;
-  left: 16px;
-  width: 312px;
-  max-height: calc(100vh - 76px);
-  border-radius: var(--radius-lg);
+  top: 14px;
+  left: 14px;
+  width: 264px;
+  max-height: calc(100vh - 64px);
+  border-radius: var(--radius-md);
   z-index: 30;
   display: flex;
   flex-direction: column;
@@ -339,7 +340,7 @@ html, body {
 }
 
 .panel-header {
-  padding: 12px 14px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--glass-border);
   display: flex;
   align-items: center;
@@ -387,7 +388,7 @@ html, body {
 
 /* Departments Summary Strip */
 .departments-summary {
-  padding: 8px 12px;
+  padding: 5px 10px;
   background: rgba(0, 0, 0, 0.24);
   border-bottom: 1px solid var(--glass-border);
   display: flex;
@@ -629,7 +630,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 9px;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   background: transparent;
@@ -735,24 +736,24 @@ html, body {
 
 .top-right-hud {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: 14px;
+  right: 14px;
   z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 7px;
+  gap: 5px;
 }
 
 .brand-badge {
   background: var(--glass-bg);
   backdrop-filter: blur(12px);
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-md);
-  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+  padding: 3px 9px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -794,13 +795,13 @@ html, body {
   backdrop-filter: blur(12px);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  padding: 4px 8px;
+  padding: 3px 6px;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-secondary);
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -831,16 +832,22 @@ html, body {
   backdrop-filter: blur(12px);
   color: var(--text-main);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
-  padding: 6px 11px;
+  padding: 4px 9px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
   transition: all 0.15s ease;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+}
+
+.action-pill.active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #dbeafe;
 }
 
 .action-pill:hover {
@@ -923,19 +930,21 @@ html, body {
 /* Camera Hint Pill */
 .camera-hint-pill {
   position: fixed;
-  bottom: 14px;
-  left: 16px;
+  bottom: 12px;
+  left: 14px;
   z-index: 25;
-  background: var(--glass-bg);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--glass-border);
+  background: rgba(13, 15, 19, 0.45);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: var(--radius-sm);
-  padding: 5px 11px;
-  font-size: 11px;
+  padding: 3px 8px;
+  font-size: 10px;
   color: var(--text-secondary);
+  opacity: 0.5;
+  white-space: nowrap;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   pointer-events: none;
 }
 
@@ -1414,7 +1423,7 @@ code.field-val {
   transition: transform 0.2s ease;
 }
 
-.telemetry-drawer.collapsed .telemetry-body {
+.telemetry-drawer.collapsed {
   display: none;
 }
 
@@ -1482,11 +1491,14 @@ code.field-val {
 .log-entry.hitl { color: #d8b4fe; font-weight: 600; }
 
 /* Responsive adjustments */
-@media (max-width: 900px) {
-  .departments-panel {
-    width: 250px;
-  }
+@media (max-width: 1024px) {
   .camera-hint-pill {
     display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .departments-panel {
+    width: 240px;
   }
 }

@@ -57,28 +57,23 @@
 
     <div class="hud-actions">
       <button class="action-pill btn-warn" id="btn-trigger-anomaly" title="Simular Anomalia IoT no AgroSense">
-        <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
         </svg>
-        <span>Simular Anomalia</span>
+        <span>Simular</span>
       </button>
       <button class="action-pill btn-cmd" id="btn-open-global-cmd" title="Enviar Comando para Qualquer Agente ou Equipe">
-        <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="4 17 10 11 4 5"></polyline>
           <line x1="12" y1="19" x2="20" y2="19"></line>
         </svg>
         <span>Novo Comando</span>
       </button>
-      <button class="action-pill btn-icon" id="btn-reset-camera" title="Resetar Câmera 3D" aria-label="Resetar Câmera 3D">
-        <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
-          <path d="M3 3v5h5"></path>
-        </svg>
-      </button>
-      <button class="action-pill btn-icon" id="btn-toggle-logs" title="Abrir/Fechar Console de Telemetria" aria-label="Console de Telemetria">
-        <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <button class="action-pill btn-logs" id="btn-toggle-logs" title="Abrir/Fechar Console de Telemetria" aria-label="Logs">
+        <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
         </svg>
+        <span>Logs</span>
       </button>
     </div>
   </header>
@@ -115,7 +110,7 @@
     </div>
 
     <!-- Live Activity Feed: Active/Waiting Agents & Current Step -->
-    <section class="live-activity-section" id="live-activity-section">
+    <section class="live-activity-section collapsed" id="live-activity-section">
       <div class="section-sub-header" id="live-activity-toggle">
         <div class="section-sub-left">
           <span class="live-pulse-dot"></span>
@@ -163,13 +158,7 @@
 
   <!-- Bottom-Left Camera Controls Hint -->
   <div class="camera-hint-pill" id="camera-hint">
-    <span><strong>Arrastar Esq:</strong> Orbitar</span>
-    <span class="sep">/</span>
-    <span><strong>Arrastar Dir / Shift:</strong> Mover</span>
-    <span class="sep">/</span>
-    <span><strong>Scroll:</strong> Zoom</span>
-    <span class="sep">/</span>
-    <span><strong>Clique no Agente:</strong> Inspecionar</span>
+    <span>Arrastar: Orbitar · Dir/Shift: Mover · Scroll: Zoom · Clique: Inspecionar</span>
   </div>
 
   <!-- 3D Hover Tooltip -->

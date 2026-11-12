@@ -268,6 +268,55 @@ class VibecraftServerState:
             ],
         }
 
+    def start_waha_session(self) -> dict[str, Any]:
+        """Start or restart the default WAHA session so a fresh QR code is generated."""
+        try:
+            req = urllib.request.Request(
+                "http://127.0.0.1:3000/api/sessions/default/restart",
+                data=b"{}",
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=4.0) as resp:
+                data = json.loads(resp.read().decode("utf-8") or "{}")
+                return {"success": True, "session": data}
+        except urllib.error.HTTPError as exc:
+            if exc.code in (404, 422):
+                try:
+                    payload = json.dumps({"name": "default", "start": True}).encode("utf-8")
+                    req2 = urllib.request.Request(
+                        WAHA_SESSIONS_URL,
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req2, timeout=4.0) as resp2:
+                        data = json.loads(resp2.read().decode("utf-8") or "{}")
+                        return {"success": True, "session": data}
+                except Exception as inner_exc:
+                    return {"success": False, "error": str(inner_exc)}
+            return {"success": False, "error": f"HTTP {exc.code}"}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def get_waha_qr_png(self) -> tuple[int, str, bytes]:
+        """Fetch raw PNG QR code from local WAHA API."""
+        req = urllib.request.Request(
+            "http://127.0.0.1:3000/api/default/auth/qr?format=image",
+            headers={"Accept": "image/png"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                ctype = resp.headers.get("Content-Type", "image/png")
+                return 200, ctype, resp.read()
+        except urllib.error.HTTPError as exc:
+            body = exc.read()
+            return exc.code, "application/json; charset=utf-8", body
+        except Exception as exc:
+            err = json.dumps({"error": str(exc)}).encode("utf-8")
+            return 503, "application/json; charset=utf-8", err
+
     def get_consolidated_state(self) -> dict:
         """Generate state snapshot for GET /api/office/state."""
         waha_status = self.get_waha_status()["status"]
@@ -777,6 +826,17 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
+        if path == "/api/waha/qr":
+            code, ctype, raw_bytes = self.server_state.get_waha_qr_png()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(raw_bytes)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_cors_headers()
+            self.end_headers()
+            self.wfile.write(raw_bytes)
+            return
+
         # Serve static assets
         if path == "/":
             self.path = "/index.html"
@@ -819,6 +879,18 @@ class VibecraftHandler(http.server.SimpleHTTPRequestHandler):
                 prompt=prompt,
             )
             status_code = 200 if result.get("success") else 400
+            payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_cors_headers()
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        elif path == "/api/waha/connect":
+            result = self.server_state.start_waha_session()
+            status_code = 200 if result.get("success") else 503
             payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")

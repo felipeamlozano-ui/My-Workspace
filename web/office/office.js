@@ -336,6 +336,8 @@
     currentFloor: "fachada", // 'fachada' | 'terreo' | 'andar_1' | 'andar_2'
     selectedDeptId: null,
     selectedAgentId: null,
+    hoveredAgentId: null,
+    userToggledLiveFeed: false,
     agents: [], // 56 agent records + 3D references
     departmentsMap: {},
     cars: [], // Moving low-poly traffic cars
@@ -1502,8 +1504,22 @@
     syncOverlayVisibility();
   }
 
+  function isAgentBadgeVisible(ag, activeFloorIdx, isFacade) {
+    if (isFacade || ag.floorIndex !== activeFloorIdx) return false;
+    return (
+      ag.state !== "repouso" ||
+      ag.id === appState.hoveredAgentId ||
+      ag.id === appState.selectedAgentId
+    );
+  }
+
   function syncOverlayVisibility() {
     const isFacade = appState.currentFloor === "fachada";
+    const overlay = document.getElementById("labels-overlay");
+    if (overlay) {
+      overlay.style.display = isFacade ? "none" : "block";
+    }
+
     const activeFloorIdx = FLOOR_META[appState.currentFloor]
       ? FLOOR_META[appState.currentFloor].index
       : -1;
@@ -1515,7 +1531,9 @@
 
     appState.agents.forEach((ag) => {
       if (!ag.badgeEl) return;
-      ag.badgeEl.style.display = !isFacade && ag.floorIndex === activeFloorIdx ? "flex" : "none";
+      ag.badgeEl.style.display = isAgentBadgeVisible(ag, activeFloorIdx, isFacade)
+        ? "flex"
+        : "none";
     });
   }
 
@@ -1542,9 +1560,9 @@
       rb.el.style.top = `${y}px`;
     });
 
-    // Project Active Floor Agent Badges
+    // Project Active Floor Agent Badges (only active/waiting/alert or hovered/selected)
     appState.agents.forEach((ag) => {
-      if (ag.floorIndex !== activeFloorIdx || !ag.badgeEl) return;
+      if (!ag.badgeEl || !isAgentBadgeVisible(ag, activeFloorIdx, false)) return;
       ag.meshGroup.getWorldPosition(_projVec);
       _projVec.y += 1.95;
       _projVec.project(camera);
@@ -1636,6 +1654,11 @@
       .sort((a, b) => (priority[a.state] ?? 9) - (priority[b.state] ?? 9));
 
     if (countEl) countEl.textContent = String(activeAgents.length);
+
+    const liveSec = document.getElementById("live-activity-section");
+    if (liveSec && !appState.userToggledLiveFeed) {
+      liveSec.classList.toggle("collapsed", activeAgents.length === 0);
+    }
 
     if (activeAgents.length === 0) {
       listEl.innerHTML = `<div class="live-empty">Nenhum agente em execucao no momento.</div>`;
@@ -1795,18 +1818,25 @@
     const hits = raycaster.intersectObjects(appState.pickables, false);
 
     const visibleHit = hits.find((h) => isObjectFloorVisible(h.object));
+    let nextHoverId = null;
     if (visibleHit && visibleHit.object.userData.agentId) {
       const ag = appState.agents.find((a) => a.id === visibleHit.object.userData.agentId);
       if (ag) {
+        nextHoverId = ag.id;
         tooltip.style.display = "block";
         tooltip.style.left = `${e.clientX + 14}px`;
         tooltip.style.top = `${e.clientY + 14}px`;
         const stInfo = STATE_COLORS[ag.state] || STATE_COLORS.repouso;
         tooltip.innerHTML = `<strong>${ag.fullTitle}</strong> (${ag.name})<br/><span style="color:#94a3b8">${ag.deptName} • ${stInfo.label}</span>`;
-        return;
       }
     }
-    tooltip.style.display = "none";
+    if (!nextHoverId) {
+      tooltip.style.display = "none";
+    }
+    if (nextHoverId !== appState.hoveredAgentId) {
+      appState.hoveredAgentId = nextHoverId;
+      syncOverlayVisibility();
+    }
   }
 
   function handleRaycasterClick(e) {
@@ -1861,6 +1891,8 @@
     if (appState.currentFloor === "fachada") {
       const dept = DEPARTMENTS_CONFIG.find((d) => d.id === ag.deptId);
       setFloorView(ag.floorId, dept);
+    } else {
+      syncOverlayVisibility();
     }
 
     const modal = document.getElementById("agent-inspector-modal");
@@ -1917,6 +1949,10 @@
   function closeAgentInspector() {
     const modal = document.getElementById("agent-inspector-modal");
     if (modal) modal.style.display = "none";
+    if (appState.selectedAgentId !== null) {
+      appState.selectedAgentId = null;
+      syncOverlayVisibility();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2031,6 +2067,13 @@
         pill.className = `ag-status-pill ${newState}`;
         pill.textContent = formatAgentBadgeStatus(ag);
       }
+      const isFacade = appState.currentFloor === "fachada";
+      const activeFloorIdx = FLOOR_META[appState.currentFloor]
+        ? FLOOR_META[appState.currentFloor].index
+        : -1;
+      ag.badgeEl.style.display = isAgentBadgeVisible(ag, activeFloorIdx, isFacade)
+        ? "flex"
+        : "none";
     }
   }
 
@@ -2314,7 +2357,10 @@
     if (liveToggleHeader) {
       liveToggleHeader.addEventListener("click", () => {
         const sec = document.getElementById("live-activity-section");
-        if (sec) sec.classList.toggle("collapsed");
+        if (sec) {
+          appState.userToggledLiveFeed = true;
+          sec.classList.toggle("collapsed");
+        }
       });
     }
 
@@ -2342,14 +2388,21 @@
     const btnToggleLogs = document.getElementById("btn-toggle-logs");
     const telemetryDrawer = document.getElementById("telemetry-drawer");
     const telemetryHeaderBar = document.getElementById("telemetry-header-bar");
+    const syncLogsToggleState = () => {
+      if (btnToggleLogs && telemetryDrawer) {
+        btnToggleLogs.classList.toggle("active", !telemetryDrawer.classList.contains("collapsed"));
+      }
+    };
     if (btnToggleLogs && telemetryDrawer) {
       btnToggleLogs.addEventListener("click", () => {
         telemetryDrawer.classList.toggle("collapsed");
+        syncLogsToggleState();
       });
     }
     if (telemetryHeaderBar && telemetryDrawer) {
       telemetryHeaderBar.addEventListener("click", () => {
         telemetryDrawer.classList.toggle("collapsed");
+        syncLogsToggleState();
       });
     }
 
