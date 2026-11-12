@@ -117,8 +117,8 @@ services:
       - WAHA_NO_API_KEY=True
       - WAHA_DASHBOARD_ENABLED=true
       - WAHA_DASHBOARD_NO_PASSWORD=True
-      - WAHA_WEBHOOK_URL=http://host.docker.internal:8080/api/channels/whatsapp/webhook
-      - WAHA_WEBHOOK_EVENTS=message.any
+      - WHATSAPP_HOOK_URL=http://host.docker.internal:8080/api/channels/whatsapp/webhook
+      - WHATSAPP_HOOK_EVENTS=message.any
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
