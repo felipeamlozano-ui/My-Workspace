@@ -1394,6 +1394,7 @@
         keyboard: new THREE.BoxGeometry(0.46, 0.025, 0.16),
         seat: new THREE.BoxGeometry(0.48, 0.08, 0.48),
         chairBack: new THREE.BoxGeometry(0.46, 0.52, 0.08),
+        chairBase: new THREE.CylinderGeometry(0.05, 0.22, 0.44, 8),
         pot: new THREE.CylinderGeometry(0.22, 0.16, 0.36, 7),
         plantLeaf: new THREE.DodecahedronGeometry(0.32, 0),
         cabinet: new THREE.BoxGeometry(0.95, 1.45, 0.45),
@@ -1506,7 +1507,7 @@
     chairBack.position.set(0, 0.74, 0.78);
     group.add(chairBack);
 
-    const chairBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 0.44, 8), legMat);
+    const chairBase = new THREE.Mesh(assets.geom.chairBase, assets.mat.leg);
     chairBase.position.set(0, 0.22, 0.56);
     group.add(chairBase);
 
