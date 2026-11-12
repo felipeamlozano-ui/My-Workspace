@@ -217,16 +217,14 @@ class TestVibecraftState(unittest.TestCase):
         self.assertFalse(echo_res["handled"])
         self.assertEqual(len(sent_messages), 0)
 
-        # 2. External contact message -> NEVER replies to sender; notifies ONLY owner
+        # 2. External contact message -> ignored silently (no double notification, never replies to sender)
         ext_res = self.server_state.handle_waha_webhook({
             "event": "message",
-            "payload": {"id": "msg_ext_1", "from": "5511999999999@c.us", "fromMe": False, "body": "Oi, precisa confirmar a Fect!"},
+            "payload": {"id": "msg_ext_1", "from": "5511999999999@c.us", "fromMe": False, "body": "Oi, tudo bem?"},
         })
-        self.assertTrue(ext_res["handled"])
-        self.assertEqual(ext_res["mode"], "external_alert_to_owner_only")
-        self.assertEqual(len(sent_messages), 1)
-        self.assertEqual(sent_messages[0][0], "553588242754@c.us")
-        self.assertIn("5511999999999@c.us", sent_messages[0][1])
+        self.assertFalse(ext_res["handled"])
+        self.assertEqual(ext_res["reason"], "external_chat_ignored")
+        self.assertEqual(len(sent_messages), 0)
 
         # 3. Owner sends command -> creates AWAITING_APPROVAL task and asks owner to confirm
         cmd_res = self.server_state.handle_waha_webhook({

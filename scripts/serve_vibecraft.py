@@ -396,33 +396,9 @@ class VibecraftServerState:
             self._same_whatsapp_jid(from_id, jid) for jid in owner_jids
         )
 
-        # Case 1: External contact message -> NEVER reply to sender; notify owner only
+        # Case 1: External contact / group message -> NEVER reply and NEVER forward regular chats (prevents double notifications)
         if not is_owner_self_chat and not is_owner_inbound:
-            if from_me:
-                return {"handled": False, "reason": "outbound_to_other_ignored"}
-
-            normalized = self.waha_adapter.normalize(raw_payload)
-            sender_label = normalized.source_identity if normalized else from_id
-            preview = mask_secrets(body_text[:280])
-            emit_telemetry_event(
-                "whatsapp_external_alert",
-                task_id="waha_monitor",
-                payload={"sender": sender_label, "preview": preview},
-                vault_dir=self.vault_dir,
-            )
-            alert_msg = (
-                f"📩 *Aviso de Mensagem Recebida*\n"
-                f"De: `{sender_label}`\n"
-                f"Mensagem: {preview}\n\n"
-                f"_(Nenhuma resposta foi enviada ao remetente. Se quiser que os agentes ajam, responda aqui.)_"
-            )
-            notified = self.notify_owner_whatsapp(alert_msg)
-            return {
-                "handled": True,
-                "mode": "external_alert_to_owner_only",
-                "sender": sender_label,
-                "notified_owner": notified,
-            }
+            return {"handled": False, "reason": "external_chat_ignored"}
 
         # Case 2: Owner message -> parse HITL short codes or dispatch new HITL-gated task
         owner_raw = dict(raw_payload)
