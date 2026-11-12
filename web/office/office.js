@@ -1019,7 +1019,7 @@
       const isCorridorWalker = (i === count - 1 && count >= 5);
 
       const workstation = createWorkstationMesh(agentId, dept.accentHex);
-      workstation.position.set(deskX, 0.2, deskZ);
+      workstation.group.position.set(deskX, 0.2, deskZ);
       floorGroup.add(workstation.group);
 
       const agentObj = createHumanoidAgentMesh(globalIdx, agentId, initialState);
