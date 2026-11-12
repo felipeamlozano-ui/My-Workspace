@@ -302,8 +302,8 @@ class VibecraftServerState:
     def get_waha_qr_png(self) -> tuple[int, str, bytes]:
         """Fetch raw PNG QR code from local WAHA API."""
         req = urllib.request.Request(
-            "http://127.0.0.1:3000/api/default/auth/qr?format=image",
-            headers={"Accept": "image/png"},
+            "http://127.0.0.1:3000/api/screenshot?session=default",
+            headers={"Accept": "image/png, image/jpeg, */*"},
             method="GET",
         )
         try:
