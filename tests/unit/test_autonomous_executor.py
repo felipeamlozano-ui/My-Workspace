@@ -284,3 +284,66 @@ def test_general_devices_and_operations_return_real_checks(tmp_path: Path) -> No
     )
     assert "nota.md" in out_ops
     assert "Executado por" not in out_ops
+
+
+def test_finds_project_nested_in_downloads_subfolder(tmp_path: Path) -> None:
+    fake_home = tmp_path / "home"
+    nested = fake_home / "Downloads" / "Game" / "ruin_runner"
+    nested.mkdir(parents=True)
+    (nested / "game.js").write_text("let coins = 0;\nlocalStorage.setItem('coins', coins);\n", encoding="utf-8")
+
+    repo_root = tmp_path / "agentic-os"
+    repo_root.mkdir()
+    vault_dir = tmp_path / "vault"
+    vault_dir.mkdir()
+
+    with patch("pathlib.Path.home", return_value=fake_home):
+        out = execute_autonomous_task(
+            prompt="Faça uma auditoria no projeto ruinrunner",
+            department="engenharia_projetos",
+            agent_id="agent_eng_01",
+            project_id="ruinrunner",
+            repo_root=repo_root,
+            vault_dir=vault_dir,
+        )
+
+    assert "ruin_runner" in out
+    assert "localStorage" in out
+
+
+def test_alfred_delegates_audit_to_multiple_departments_in_parallel(tmp_path: Path) -> None:
+    from agentos_core.runner import autonomous_executor as ae
+
+    fake_home = tmp_path / "home"
+    nested = fake_home / "Downloads" / "Game" / "ruin_runner"
+    nested.mkdir(parents=True)
+    (nested / "game.js").write_text("let coins = 0;\n", encoding="utf-8")
+
+    repo_root = tmp_path / "agentic-os"
+    repo_root.mkdir()
+    vault_dir = tmp_path / "vault"
+    vault_dir.mkdir()
+
+    called_depts: list[str] = []
+
+    def _fake_invoke(prompt: str, target_dir: Path | None, department: str, agent_id: str) -> str:
+        called_depts.append(department)
+        return f"Relatório real de {department} em {target_dir.name if target_dir else 'none'}"
+
+    with (
+        patch("pathlib.Path.home", return_value=fake_home),
+        patch.object(ae, "_find_agy_cli", return_value="agy.EXE"),
+        patch.object(ae, "_invoke_agy_agent", side_effect=_fake_invoke),
+    ):
+        out = execute_autonomous_task(
+            prompt="Faça uma auditoria no projeto ruinrunner e ache vulnerabilidades de cheat",
+            department="diretoria_alfred",
+            agent_id="agent_alfred_01",
+            project_id="ruinrunner",
+            repo_root=repo_root,
+            vault_dir=vault_dir,
+        )
+
+    assert set(called_depts) == {"seguranca_pathguard", "engenharia_projetos", "arquitetura_mcp"}
+    assert "Alfred (Diretoria Central)" in out
+    assert "Delegação paralela (3 departamentos)" in out

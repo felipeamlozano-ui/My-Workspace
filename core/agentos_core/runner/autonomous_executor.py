@@ -363,13 +363,34 @@ def _extract_project_candidates(prompt: str, project_id: str) -> List[str]:
     return candidates
 
 
+_SKIP_SEARCH_DIRS = {
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "appdata",
+    ".gemini",
+    "obsidianvault",
+    "dist",
+    "build",
+    "target",
+}
+
+
 def _candidate_search_roots(repo_root: Path) -> List[Path]:
     """Return deduplicated existing local roots to search for projects."""
+    home = Path.home()
     raw_roots = [
         repo_root,
-        Path.home(),
-        Path.home() / "Desktop",
-        Path.home() / "Documents",
+        home,
+        home / "Desktop",
+        home / "Documents",
+        home / "Downloads",
+        home / "Projects",
+        home / "Workspace",
+        home / "Repos",
+        home / "Dev",
     ]
     roots: List[Path] = []
     seen: set[str] = set()
@@ -385,8 +406,32 @@ def _candidate_search_roots(repo_root: Path) -> List[Path]:
     return roots
 
 
+def _iter_project_dirs(roots: Sequence[Path], max_depth: int = 2) -> List[Path]:
+    """Collect candidate project directories up to max_depth, ordered by shallowest first."""
+    depth1: List[Path] = []
+    depth2: List[Path] = []
+    for root in roots:
+        try:
+            entries = sorted(root.iterdir(), key=lambda p: p.name.lower())
+        except OSError:
+            continue
+        for entry in entries:
+            if not entry.is_dir() or entry.name.startswith(".") or entry.name.lower() in _SKIP_SEARCH_DIRS:
+                continue
+            depth1.append(entry)
+            if max_depth >= 2:
+                try:
+                    sub_entries = sorted(entry.iterdir(), key=lambda p: p.name.lower())
+                except OSError:
+                    continue
+                for sub in sub_entries:
+                    if sub.is_dir() and not sub.name.startswith(".") and sub.name.lower() not in _SKIP_SEARCH_DIRS:
+                        depth2.append(sub)
+    return depth1 + depth2
+
+
 def _find_local_project(candidates: Sequence[str], roots: Sequence[Path]) -> Optional[Path]:
-    """Find a local project directory matching any normalized candidate."""
+    """Find a local project directory matching any normalized candidate (depth 1-2)."""
     if not candidates:
         return None
 
@@ -395,32 +440,22 @@ def _find_local_project(candidates: Sequence[str], roots: Sequence[Path]) -> Opt
         if _normalize_name(root.name) in candidates:
             return root
 
-    # Check direct subdirectories (depth 1) across roots
-    for root in roots:
-        try:
-            entries = sorted(root.iterdir(), key=lambda p: p.name.lower())
-        except OSError:
-            continue
-        for entry in entries:
-            if entry.is_dir() and not entry.name.startswith("."):
-                if _normalize_name(entry.name) in candidates:
-                    return entry
+    dirs = _iter_project_dirs(roots, max_depth=2)
 
-    # High-similarity fuzzy match (difflib >= 0.86) on direct subdirectories, never arbitrary substrings
+    # Exact normalized match (depth 1 precedes depth 2 due to _iter_project_dirs ordering)
+    for entry in dirs:
+        if _normalize_name(entry.name) in candidates:
+            return entry
+
+    # High-similarity fuzzy match (difflib >= 0.86) on directory names, never arbitrary substrings
     import difflib
 
     long_candidates = [c for c in candidates if len(c) >= 5]
     if long_candidates:
-        for root in roots:
-            try:
-                entries = sorted(root.iterdir(), key=lambda p: p.name.lower())
-            except OSError:
-                continue
-            for entry in entries:
-                if entry.is_dir() and not entry.name.startswith("."):
-                    norm = _normalize_name(entry.name)
-                    if any(difflib.SequenceMatcher(None, c, norm).ratio() >= 0.86 for c in long_candidates):
-                        return entry
+        for entry in dirs:
+            norm = _normalize_name(entry.name)
+            if any(difflib.SequenceMatcher(None, c, norm).ratio() >= 0.86 for c in long_candidates):
+                return entry
     return None
 
 
@@ -437,6 +472,85 @@ def _find_agy_cli() -> Optional[str]:
     return None
 
 
+DEPARTMENT_PERSONAS = {
+    "diretoria_alfred": (
+        "Diretor Central (Alfred)",
+        "Coordene a resposta executiva, sintetize riscos e aponte próximos passos objetivos.",
+    ),
+    "seguranca_pathguard": (
+        "Segurança & Auditoria (PathGuard)",
+        "Audite vulnerabilidades, confiança no cliente (client-side trust), manipulação de memória/estado, validação de servidor, cheats/exploits e segredos expostos, citando arquivos e linhas reais.",
+    ),
+    "engenharia_projetos": (
+        "Engenharia & Projetos",
+        "Inspecione código-fonte, lógica de moedas/cliques/pontuação, handlers de eventos, persistência e fluxo de execução, citando arquivos e símbolos reais.",
+    ),
+    "arquitetura_mcp": (
+        "Arquitetura & Contexto MCP",
+        "Mapeie fronteiras entre cliente/servidor, persistência local (save/localStorage/arquivos), APIs e pontos de acoplamento que permitam adulteração.",
+    ),
+    "navegacao_browser": (
+        "Navegação & Browser Local",
+        "Analise fluxos web, requisições de rede, DOM e automação no navegador.",
+    ),
+    "automacao_dispositivos": (
+        "Automação & Dispositivos",
+        "Verifique processos locais, containers Docker, sistema operacional e serviços.",
+    ),
+    "recepcao_waha": (
+        "Recepção & Canais (WAHA)",
+        "Verifique integração WhatsApp/WAHA, webhooks e filas de mensagens.",
+    ),
+    "suporte_outbox": (
+        "Suporte & Operações (Outbox)",
+        "Verifique entregas, logs de outbox e estabilidade operacional.",
+    ),
+    "estudio_criativo": (
+        "Estúdio Criativo & Voz",
+        "Analise UX, assets, interface, áudio e feedback ao jogador/usuário.",
+    ),
+    "financas_custos": (
+        "Finanças & Custos",
+        "Analise economia interna, custos de execução e métricas financeiras.",
+    ),
+}
+
+
+def _select_delegated_departments(prompt: str, primary_dept: str) -> List[str]:
+    """Select specialist departments that Alfred should delegate to in parallel."""
+    low = (prompt or "").lower()
+    depts: List[str] = []
+
+    if any(
+        k in low
+        for k in (
+            "audit",
+            "auditoria",
+            "vulnerab",
+            "cheat",
+            "hack",
+            "burlar",
+            "bular",
+            "seguranca",
+            "segurança",
+            "exploit",
+        )
+    ):
+        depts = ["seguranca_pathguard", "engenharia_projetos", "arquitetura_mcp"]
+    elif any(k in low for k in ENGINEERING_KEYWORDS):
+        depts = ["engenharia_projetos", "arquitetura_mcp"]
+    elif any(k in low for k in ("status", "sistema", "docker", "waha", "whatsapp", "infra")):
+        depts = ["automacao_dispositivos", "recepcao_waha", "suporte_outbox"]
+    elif primary_dept and primary_dept != "diretoria_alfred":
+        depts = [primary_dept]
+    else:
+        depts = ["diretoria_alfred", "engenharia_projetos"]
+
+    if primary_dept and primary_dept != "diretoria_alfred" and primary_dept not in depts:
+        depts.insert(0, primary_dept)
+    return depts[:3]
+
+
 def _invoke_agy_agent(
     prompt: str,
     target_dir: Optional[Path],
@@ -447,10 +561,21 @@ def _invoke_agy_agent(
     agy_bin = _find_agy_cli()
     if not agy_bin:
         return None
+    dept_label, dept_role = DEPARTMENT_PERSONAS.get(
+        department,
+        (department, "Execute a análise técnica solicitada com base nos arquivos reais."),
+    )
+    full_prompt = (
+        f"[Agente: {agent_id} | Departamento: {dept_label}]\n"
+        f"Papel do departamento: {dept_role}\n"
+        "Responda em português, de forma direta, técnica e objetiva (máx. 12 linhas), "
+        "citando apenas arquivos, símbolos e fatos que você realmente leu.\n\n"
+        f"Pedido:\n{prompt}"
+    )
     cmd = [
         agy_bin,
         "-p",
-        f"[Agente: {agent_id} | Departamento: {department}] Responda em português de forma direta e objetiva:\n\n{prompt}",
+        full_prompt,
         "--output-format",
         "text",
         "--print-timeout",
@@ -476,6 +601,41 @@ def _invoke_agy_agent(
     except Exception:
         pass
     return None
+
+
+def _run_alfred_parallel_delegation(
+    prompt: str,
+    target_dir: Optional[Path],
+    departments: Sequence[str],
+    context_hint: str = "",
+) -> Optional[str]:
+    """Run multiple department agents in parallel and consolidate their reports under Alfred."""
+    if not _find_agy_cli() or not departments:
+        return None
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    task_prompt = prompt if not context_hint else f"{prompt}\n\nContexto técnico prévio:\n{context_hint[:1000]}"
+
+    def _run_one(dept_id: str) -> tuple[str, Optional[str]]:
+        agent_name = f"agent_{dept_id}_01"
+        return dept_id, _invoke_agy_agent(task_prompt, target_dir, dept_id, agent_name)
+
+    results: List[tuple[str, str]] = []
+    with ThreadPoolExecutor(max_workers=min(4, len(departments))) as pool:
+        for dept_id, out in pool.map(_run_one, departments):
+            if out:
+                label = DEPARTMENT_PERSONAS.get(dept_id, (dept_id, ""))[0]
+                results.append((label, out.strip()))
+
+    if not results:
+        return None
+    if len(results) == 1:
+        return f"🏛️ *{results[0][0]}*\n{results[0][1]}"
+
+    header = f"🏛️ *Alfred (Diretoria Central)* — Delegação paralela ({len(results)} departamentos):"
+    blocks = [f"*{label}:*\n{body}" for label, body in results]
+    return header + "\n\n" + "\n\n".join(blocks)
 
 
 def _check_github_cli(candidates: Sequence[str]) -> Optional[str]:
@@ -819,18 +979,29 @@ def execute_autonomous_task(
         return _execute_browser_task(prompt_clean, vault_dir)
     if is_engineering:
         eng_res = _execute_engineering_task(prompt_clean, project_id, repo_root)
-        # If static check ran on a real local repo and agy CLI is available, enrich with real AI agent audit
+        # If static check ran on a real local repo and agy CLI is available, Alfred delegates to specialist departments in parallel
         if "não encontrado localmente" not in eng_res.lower():
-            agy_out = _invoke_agy_agent(
-                f"{prompt_clean}\n\nResumo estático prévio:\n{eng_res[:1200]}",
-                _find_local_project(_extract_project_candidates(prompt_clean, project_id), _candidate_search_roots(repo_root)),
-                dept,
-                agent_id,
+            target_dir = _find_local_project(
+                _extract_project_candidates(prompt_clean, project_id),
+                _candidate_search_roots(repo_root),
             )
-            if agy_out:
-                return agy_out
+            delegated = _select_delegated_departments(prompt_clean, dept)
+            alfred_out = _run_alfred_parallel_delegation(
+                prompt_clean,
+                target_dir,
+                delegated,
+                context_hint=eng_res,
+            )
+            if alfred_out:
+                return alfred_out
         return eng_res
-    agy_out = _invoke_agy_agent(prompt_clean, repo_root if repo_root.exists() else None, dept, agent_id)
-    if agy_out:
-        return agy_out
+
+    delegated = _select_delegated_departments(prompt_clean, dept)
+    alfred_out = _run_alfred_parallel_delegation(
+        prompt_clean,
+        repo_root if repo_root.exists() else None,
+        delegated,
+    )
+    if alfred_out:
+        return alfred_out
     return _execute_general_task(prompt_clean, dept, agent_id, project_id, repo_root, vault_dir)

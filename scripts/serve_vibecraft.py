@@ -1012,7 +1012,7 @@ class VibecraftServerState:
                         icon = "✅" if final_st == "completed" else "ℹ️"
                         msg = f"{icon} Tarefa `{task_id[-8:]}` finalizada (`{final_st}`)."
                         if out_clean:
-                            msg += f"\n\n{out_clean[:1200]}"
+                            msg += f"\n\n{out_clean[:3500]}"
                         self.notify_owner_whatsapp(msg)
                 except Exception as exc:
                     logger.error("Background task execution error on %s: %s", task_id, exc)
