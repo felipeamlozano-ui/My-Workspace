@@ -583,9 +583,12 @@
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(renderer.domElement);
 
     raycaster = new THREE.Raycaster();
@@ -600,22 +603,21 @@
   }
 
   function setupLights() {
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x475569, 0.72);
-    hemiLight.position.set(0, 60, 0);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x475569, 0.78);
+    hemiLight.position.set(20, 60, 0);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.92);
-    sunLight.position.set(42, 68, 48);
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.96);
+    sunLight.position.set(52, 68, 48);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
     sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 180;
-    const d = 55;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.camera.far = 175;
+    sunLight.shadow.camera.left = -28;
+    sunLight.shadow.camera.right = 74;
+    sunLight.shadow.camera.top = 34;
+    sunLight.shadow.camera.bottom = -34;
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
@@ -793,18 +795,24 @@
       campusGroup.add(lamp);
     });
 
-    // 7. 38 Low-Poly 3D Trees around the campus
+    // 7. Low-Poly 3D Trees around the campus perimeter (strictly outside HQ 1 & Prédio 2 footprints)
+    const isInsideAnyBuilding = (tx, tz) => {
+      const inHQ1 = tx >= -19.5 && tx <= 19.5 && tz >= -13.5 && tz <= 13.5;
+      const inAnnex = tx >= 26.5 && tx <= 65.5 && tz >= -13.5 && tz <= 13.5;
+      return inHQ1 || inAnnex;
+    };
     const treeCoords = [
       [-24, 14], [-25, 6], [-24, -4], [-25, -13], [-22, -20],
       [-14, -18], [-6, -19], [4, -18], [14, -19], [23, -17],
-      [26, 15], [34, 15], [38, 6], [38, -4], [38, -14],
+      [23, 16], [68, 13], [69, 2], [69, -8], [67, -16],
       [-42, 28], [-44, 16], [-43, 4], [-44, -10], [-42, -24],
       [-28, 34], [-16, 35], [-4, 34], [10, 35], [22, 34], [34, 35],
-      [-38, 36], [42, 28], [44, 14], [45, -2], [43, -18],
+      [-38, 36], [46, 28], [58, 22], [58, -18], [44, -19],
       [-18, -26], [-4, -27], [10, -26], [24, -27], [36, -24],
-      [15, 15], [-19, 15],
+      [15, 16], [-19, 15],
     ];
     treeCoords.forEach(([tx, tz], idx) => {
+      if (isInsideAnyBuilding(tx, tz)) return;
       const scale = 0.85 + (idx % 5) * 0.14;
       const tree = createLowPolyTree(scale, idx % 2 === 0);
       tree.position.set(tx, 0.1, tz);
@@ -1272,6 +1280,9 @@
       el: null,
     });
 
+    // 3b. Shared-geometry Interior Room Furniture (plants, server rack, cabinet, lounge bench)
+    addDepartmentFurniture(floorGroup, dept);
+
     // 4. Desks, Monitors, Chairs & 56 Humanoid 3D AI Agents
     const count = dept.agentCount;
     const cols = count > 6 ? 3 : 2;
@@ -1370,13 +1381,89 @@
     }
   }
 
+  let _SHARED_OFFICE_ASSETS = null;
+  function getSharedOfficeAssets() {
+    if (_SHARED_OFFICE_ASSETS) return _SHARED_OFFICE_ASSETS;
+    _SHARED_OFFICE_ASSETS = {
+      geom: {
+        deskTop: new THREE.BoxGeometry(1.45, 0.08, 0.78),
+        deskLeg: new THREE.BoxGeometry(0.06, 0.74, 0.7),
+        stand: new THREE.BoxGeometry(0.12, 0.22, 0.12),
+        bezel: new THREE.BoxGeometry(0.76, 0.44, 0.05),
+        screen: new THREE.PlaneGeometry(0.7, 0.38),
+        keyboard: new THREE.BoxGeometry(0.46, 0.025, 0.16),
+        seat: new THREE.BoxGeometry(0.48, 0.08, 0.48),
+        chairBack: new THREE.BoxGeometry(0.46, 0.52, 0.08),
+        pot: new THREE.CylinderGeometry(0.22, 0.16, 0.36, 7),
+        plantLeaf: new THREE.DodecahedronGeometry(0.32, 0),
+        cabinet: new THREE.BoxGeometry(0.95, 1.45, 0.45),
+        rack: new THREE.BoxGeometry(0.65, 1.85, 0.65),
+        rackLed: new THREE.BoxGeometry(0.42, 0.06, 0.04),
+        sofaBase: new THREE.BoxGeometry(1.7, 0.36, 0.62),
+        sofaBack: new THREE.BoxGeometry(1.7, 0.46, 0.14),
+      },
+      mat: {
+        deskTop: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.06 }),
+        leg: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 }),
+        bezel: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 }),
+        keyboard: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.2 }),
+        chair: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.1 }),
+        pot: new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.8 }),
+        plantLeaf: new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 }),
+        cabinet: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.25 }),
+        rack: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.6 }),
+        sofa: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.85 }),
+      },
+      screenMats: new Map(),
+      accentMats: new Map(),
+    };
+    return _SHARED_OFFICE_ASSETS;
+  }
+
+  function addDepartmentFurniture(floorGroup, dept) {
+    const assets = getSharedOfficeAssets();
+    const xMin = dept.bounds.xMin;
+    const xMax = dept.bounds.xMax;
+    const cx = dept.center.x;
+
+    // Potted plant in front-left corner
+    const pot = new THREE.Mesh(assets.geom.pot, assets.mat.pot);
+    pot.position.set(xMin + 0.55, 0.38, 8.9);
+    floorGroup.add(pot);
+    const leaves = new THREE.Mesh(assets.geom.plantLeaf, assets.mat.plantLeaf);
+    leaves.position.set(xMin + 0.55, 0.78, 8.9);
+    floorGroup.add(leaves);
+
+    // Filing cabinet / bookshelf along back-left wall
+    const cabinet = new THREE.Mesh(assets.geom.cabinet, assets.mat.cabinet);
+    cabinet.position.set(xMin + 0.75, 0.92, -9.2);
+    floorGroup.add(cabinet);
+
+    // Tech server / telemetry rack with department-colored LED strip in back-right corner
+    const rack = new THREE.Mesh(assets.geom.rack, assets.mat.rack);
+    rack.position.set(xMax - 0.6, 1.12, -9.1);
+    floorGroup.add(rack);
+    if (!assets.accentMats.has(dept.accentHex)) {
+      assets.accentMats.set(dept.accentHex, new THREE.MeshBasicMaterial({ color: dept.accentHex }));
+    }
+    const led = new THREE.Mesh(assets.geom.rackLed, assets.accentMats.get(dept.accentHex));
+    led.position.set(xMax - 0.6, 1.75, -8.76);
+    floorGroup.add(led);
+
+    // Lounge sofa near corridor entrance
+    const sofaBase = new THREE.Mesh(assets.geom.sofaBase, assets.mat.sofa);
+    sofaBase.position.set(cx, 0.38, 9.1);
+    floorGroup.add(sofaBase);
+    const sofaBack = new THREE.Mesh(assets.geom.sofaBack, assets.mat.sofa);
+    sofaBack.position.set(cx, 0.72, 9.34);
+    floorGroup.add(sofaBack);
+  }
+
   function createWorkstationMesh(agentId, deptHex) {
+    const assets = getSharedOfficeAssets();
     const group = new THREE.Group();
 
-    // Wooden desk top
-    const topMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-    const legMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.78), topMat);
+    const deskTop = new THREE.Mesh(assets.geom.deskTop, assets.mat.deskTop);
     deskTop.position.y = 0.74;
     deskTop.castShadow = true;
     deskTop.userData = { agentId };
@@ -1385,37 +1472,37 @@
 
     // Desk legs
     [-0.65, 0.65].forEach((lx) => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.74, 0.7), legMat);
+      const leg = new THREE.Mesh(assets.geom.deskLeg, assets.mat.leg);
       leg.position.set(lx, 0.37, 0);
       group.add(leg);
     });
 
-    // Dual / Widescreen Monitor
-    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.12), legMat);
+    // Dual / Widescreen Monitor + Keyboard
+    const stand = new THREE.Mesh(assets.geom.stand, assets.mat.leg);
     stand.position.set(0, 0.86, -0.18);
     group.add(stand);
 
-    const monitorBezel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.44, 0.05),
-      new THREE.MeshLambertMaterial({ color: 0x0f172a })
-    );
+    const monitorBezel = new THREE.Mesh(assets.geom.bezel, assets.mat.bezel);
     monitorBezel.position.set(0, 1.08, -0.18);
     monitorBezel.userData = { agentId };
     group.add(monitorBezel);
     appState.pickables.push(monitorBezel);
 
+    const kbd = new THREE.Mesh(assets.geom.keyboard, assets.mat.keyboard);
+    kbd.position.set(0, 0.79, 0.08);
+    group.add(kbd);
+
     const screenMat = new THREE.MeshBasicMaterial({ color: deptHex });
-    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.38), screenMat);
+    const screenMesh = new THREE.Mesh(assets.geom.screen, screenMat);
     screenMesh.position.set(0, 1.08, -0.15);
     group.add(screenMesh);
 
     // Office Ergonomic Chair
-    const chairMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.48), chairMat);
+    const seat = new THREE.Mesh(assets.geom.seat, assets.mat.chair);
     seat.position.set(0, 0.46, 0.56);
     group.add(seat);
 
-    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.08), chairMat);
+    const chairBack = new THREE.Mesh(assets.geom.chairBack, assets.mat.chair);
     chairBack.position.set(0, 0.74, 0.78);
     group.add(chairBack);
 
