@@ -65,6 +65,7 @@ from agentos_core.policy.path_guard import (
     mask_secrets,
 )
 from agentos_core.runner.agy_runner import AgyRunner, emit_telemetry_event
+from agentos_core.runner.autonomous_executor import execute_autonomous_task
 
 logger = logging.getLogger("agentos.vibecraft.server")
 socketserver.TCPServer.allow_reuse_address = True
@@ -166,9 +167,18 @@ CANONICAL_DEPARTMENTS = [
         "agent_count": 5,
         "default_project": "taskosaur",
     },
+    {
+        "id": "navegacao_browser",
+        "name": "Navegação & Browser Local",
+        "floor": "terreo",
+        "floor_index": 0,
+        "floor_label": "Térreo",
+        "agent_count": 4,
+        "default_project": "browser",
+    },
 ]
 
-TOTAL_HQ_AGENTS = sum(d["agent_count"] for d in CANONICAL_DEPARTMENTS)  # 56
+TOTAL_HQ_AGENTS = sum(d["agent_count"] for d in CANONICAL_DEPARTMENTS)  # 60
 
 
 def map_task_to_visual_state(status: TaskState) -> str:
@@ -941,84 +951,84 @@ class VibecraftServerState:
                 if cmd.get("task_id") == task_id:
                     cmd["state"] = "execucao"
 
-            # Spawn background execution thread
-            def _build_runner_code() -> str:
-                prompt_text = str(task.metadata.get("prompt") or task.title or "")
-                proj = str(task.project_id or "workspace")
-                dept = str(task.metadata.get("department") or "diretoria_alfred")
-                agent = str(task.metadata.get("agent_id") or "agent_alfred_01")
-                return (
-                    "import json, os, re\n"
-                    "from pathlib import Path\n"
-                    f"prompt = {prompt_text!r}\n"
-                    f"proj = {proj!r}\n"
-                    f"dept = {dept!r}\n"
-                    f"agent = {agent!r}\n"
-                    "low = prompt.lower()\n"
-                    "if any(k in low for k in ('linha', 'linhas', 'codigo', 'código', 'arquivo', 'arquivos')):\n"
-                    "    tokens = re.findall(r'[a-zA-Z0-9_-]{3,}', low)\n"
-                    "    stop = {'faca','uma','verificacao','rapida','para','mim','verifique','quantas','linhas','projeto','tem','codigo','código','arquivos','arquivo','que'}\n"
-                    "    candidates = [t.replace('_','').replace('-','') for t in tokens if t not in stop]\n"
-                    "    if proj and proj not in ('engenharia','workspace','geral'): candidates.insert(0, proj.replace('_','').replace('-',''))\n"
-                    "    roots = [Path.home(), Path.home()/'Desktop', Path.home()/'Documents']\n"
-                    "    found = None\n"
-                    "    for r in roots:\n"
-                    "        if not r.exists(): continue\n"
-                    "        for d in r.iterdir():\n"
-                    "            if d.is_dir():\n"
-                    "                norm = d.name.lower().replace('_','').replace('-','')\n"
-                    "                if any(c and c == norm for c in candidates):\n"
-                    "                    found = d; break\n"
-                    "        if found: break\n"
-                    "    if not found:\n"
-                    "        print(f'Diretório local do projeto não encontrado em {Path.home()}, Desktop ou Documents.')\n"
-                    "    else:\n"
-                    "        skip = {'.git','node_modules','.venv','venv','__pycache__','dist','build','.pytest_cache','graphify-out','.next','.expo','coverage','target','.gradle'}\n"
-                    "        exts = {'.py','.js','.ts','.tsx','.jsx','.html','.css','.sql','.sh','.ps1','.java','.c','.cpp','.cs','.go','.rs'}\n"
-                    "        files, lines = 0, 0\n"
-                    "        for root, dirs, fnames in os.walk(found):\n"
-                    "            dirs[:] = [d for d in dirs if d not in skip]\n"
-                    "            for fn in fnames:\n"
-                    "                p = Path(root)/fn\n"
-                    "                if p.suffix.lower() in exts:\n"
-                    "                    try:\n"
-                    "                        lines += sum(1 for _ in p.open('r', encoding='utf-8', errors='ignore'))\n"
-                    "                        files += 1\n"
-                    "                    except OSError:\n"
-                    "                        pass\n"
-                    "        print(f'Projeto: {found}\\nArquivos de código: {files}\\nTotal de linhas: {lines}')\n"
-                    "else:\n"
-                    "    print(f'Executado por {agent} ({dept}) no contexto {proj}: {prompt[:160]}')\n"
-                )
+            # Spawn background execution thread using real autonomous executor
+            prompt_text = str(task.metadata.get("prompt") or task.title or "")
+            proj = str(task.project_id or "workspace")
+            dept = str(task.metadata.get("department") or "diretoria_alfred")
+            agent = str(task.metadata.get("agent_id") or "agent_alfred_01")
+            notify_wa = bool(task.metadata.get("notify_whatsapp"))
 
             def _run_bg():
+                worker_id = self.bridge.worker_id
                 try:
-                    report = self.bridge.execute_task(
-                        task,
-                        custom_command=[
-                            sys.executable,
-                            "-c",
-                            _build_runner_code(),
-                        ],
+                    self.orchestrator.acquire_execution_lease(
+                        task_id=task_id,
+                        worker_id=worker_id,
+                        ttl_seconds=300.0,
+                    )
+                    emit_telemetry_event(
+                        "execution_started",
+                        task_id=task_id,
+                        payload={
+                            "worker_id": worker_id,
+                            "project_id": proj,
+                            "department": dept,
+                            "agent_id": agent,
+                        },
+                        vault_dir=self.vault_dir,
+                    )
+                    out_text = execute_autonomous_task(
+                        prompt=prompt_text,
+                        department=dept,
+                        agent_id=agent,
+                        project_id=proj,
+                        repo_root=self.repo_root,
+                        vault_dir=self.vault_dir,
+                    )
+                    out_clean = (out_text or "").strip()
+                    self.orchestrator.complete_task(
+                        task_id=task_id,
+                        worker_id=worker_id,
+                        result_metadata={"output_preview": out_clean[:500]},
+                    )
+                    emit_telemetry_event(
+                        "execution_completed",
+                        task_id=task_id,
+                        payload={
+                            "status": "completed",
+                            "worker_id": worker_id,
+                            "output_chars": len(out_clean),
+                        },
+                        vault_dir=self.vault_dir,
                     )
                     with self._lock:
                         for cmd in self.command_history:
                             if cmd.get("task_id") == task_id:
                                 cmd["state"] = "repouso"
+                                cmd["output"] = out_clean[:1200]
                         finished = self.orchestrator.repo.get(task_id)
-                    if task.metadata.get("notify_whatsapp"):
+                    if notify_wa:
                         final_st = finished.status.value if finished else "completed"
                         icon = "✅" if final_st == "completed" else "ℹ️"
-                        out_text = ""
-                        if report and report.run_result and report.run_result.stdout:
-                            out_text = report.run_result.stdout.strip()
                         msg = f"{icon} Tarefa `{task_id[-8:]}` finalizada (`{final_st}`)."
-                        if out_text:
-                            msg += f"\n\n{out_text[:1200]}"
+                        if out_clean:
+                            msg += f"\n\n{out_clean[:1200]}"
                         self.notify_owner_whatsapp(msg)
                 except Exception as exc:
                     logger.error("Background task execution error on %s: %s", task_id, exc)
-                    if task.metadata.get("notify_whatsapp"):
+                    try:
+                        self.orchestrator.fail_task(
+                            task_id=task_id,
+                            error_message=str(exc),
+                            worker_id=worker_id,
+                        )
+                    except Exception:
+                        pass
+                    with self._lock:
+                        for cmd in self.command_history:
+                            if cmd.get("task_id") == task_id:
+                                cmd["state"] = "alerta"
+                    if notify_wa:
                         self.notify_owner_whatsapp(
                             f"❌ Erro ao executar tarefa `{task_id[-8:]}`: {exc}"
                         )

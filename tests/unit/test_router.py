@@ -139,6 +139,93 @@ def test_engenharia_projetos_with_specific_repo(repo: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("alias", "expected_repo"),
+    [
+        ("ruin_runner", "ruinrunner"),
+        ("ruin-runner", "ruinrunner"),
+        ("ruin runner", "ruinrunner"),
+        ("tupi_lingo", "tupilingo"),
+        ("tupi-lingo", "tupilingo"),
+        ("agro_sense", "agrosense"),
+        ("agro-sense", "agrosense"),
+        ("coffe_insight", "coffeinsight"),
+        ("coffee-insight", "coffeinsight"),
+        ("task_osaur", "taskosaur"),
+        ("jogo_espanhol", "jogoespanhol"),
+        ("car_game", "cargame"),
+        ("flappy_bird", "flappybird"),
+    ],
+)
+def test_engenharia_projetos_repo_aliases(alias: str, expected_repo: str) -> None:
+    res = classify_and_route(f"Verificar o projeto {alias}")
+    assert res.intent == "task"
+    assert (res.department, res.agent_id, res.project_id) == (
+        "engenharia_projetos",
+        "agent_eng_01",
+        expected_repo,
+    )
+    assert expected_repo in res.matched_keywords
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Navegar para a página inicial",
+        "Abrir o navegador chrome",
+        "Usar o browser edge para testar",
+        "Abrir site de notícias",
+        "Acessar o portal do cliente",
+        "Pesquisar no Google sobre Python",
+        "Abrir YouTube e buscar tutorial",
+        "Abrir Google Fotos",
+        "Abrir Gmail",
+        "Acessar http://localhost:3000",
+        "Visitar https://example.com/docs",
+        "Abrir https://",
+    ],
+)
+def test_navegacao_browser_routing(text: str) -> None:
+    res = classify_and_route(text)
+    assert res.intent == "task"
+    assert (res.department, res.agent_id, res.project_id) == (
+        "navegacao_browser",
+        "agent_browser_01",
+        "browser",
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Fazer auditoria do sistema",
+        "Procurar vulnerabilidade no módulo",
+        "Relatório de vulnerabilidades",
+        "Detectar cheat e tentativas de burlar regras",
+        "Revisar segurança da aplicação",
+        "Analisar código do serviço",
+    ],
+)
+def test_engenharia_projetos_security_audit_routing(text: str) -> None:
+    res = classify_and_route(text)
+    assert res.intent == "task"
+    assert (res.department, res.agent_id, res.project_id) == (
+        "engenharia_projetos",
+        "agent_eng_01",
+        "engenharia",
+    )
+
+
+def test_security_audit_with_repo_alias() -> None:
+    res = classify_and_route("Fazer auditoria de segurança e anti cheat no ruin_runner")
+    assert res.intent == "task"
+    assert (res.department, res.agent_id, res.project_id) == (
+        "engenharia_projetos",
+        "agent_eng_01",
+        "ruinrunner",
+    )
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "Planejar prioridades da semana",

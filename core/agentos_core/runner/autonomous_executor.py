@@ -1,0 +1,760 @@
+"""
+core/agentos_core/runner/autonomous_executor.py — Real Autonomous Task Executor.
+
+Replaces stub echo runners with concrete local execution across three domains:
+1. Browser navigation & extraction (`LocalBrowserAgent`).
+2. Engineering project discovery, source/line counting, and security/cheat audits.
+3. Local workspace, system, device, Docker, WAHA, and CLI checks.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import platform
+import re
+import shutil
+import subprocess
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable, List, Optional, Sequence, Tuple
+
+logger = logging.getLogger("agentos.autonomous_executor")
+
+# ==============================================================================
+# Constants & Patterns
+# ==============================================================================
+
+SKIP_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        ".venv",
+        "venv",
+        "__pycache__",
+        "dist",
+        "build",
+        ".pytest_cache",
+        "graphify-out",
+        ".next",
+        ".expo",
+        "coverage",
+        "target",
+        ".gradle",
+        ".idea",
+        ".vscode",
+        "out",
+        "bin",
+        "obj",
+    }
+)
+
+# Source extensions counted as code (explicitly excludes .json, .md, lockfiles, media)
+SOURCE_EXTENSIONS = frozenset(
+    {
+        ".py",
+        ".js",
+        ".ts",
+        ".tsx",
+        ".jsx",
+        ".html",
+        ".htm",
+        ".css",
+        ".scss",
+        ".sass",
+        ".sql",
+        ".sh",
+        ".ps1",
+        ".java",
+        ".c",
+        ".cpp",
+        ".h",
+        ".hpp",
+        ".cs",
+        ".go",
+        ".rs",
+        ".rb",
+        ".php",
+        ".swift",
+        ".kt",
+        ".kts",
+        ".lua",
+        ".dart",
+        ".vue",
+        ".svelte",
+    }
+)
+
+STOP_TOKENS = frozenset(
+    {
+        "faca",
+        "faça",
+        "uma",
+        "verificacao",
+        "verificação",
+        "rapida",
+        "rápida",
+        "para",
+        "mim",
+        "verifique",
+        "quantas",
+        "linhas",
+        "linha",
+        "projeto",
+        "projetos",
+        "tem",
+        "codigo",
+        "código",
+        "arquivos",
+        "arquivo",
+        "que",
+        "com",
+        "sem",
+        "por",
+        "favor",
+        "auditoria",
+        "audit",
+        "seguranca",
+        "segurança",
+        "vulnerabilidade",
+        "vulnerabilidades",
+        "cheat",
+        "cheats",
+        "trapaca",
+        "trapaça",
+        "exploit",
+        "exploits",
+        "inspecione",
+        "inspecionar",
+        "analise",
+        "analisar",
+        "revisar",
+        "revisao",
+        "revisão",
+        "scan",
+        "contar",
+        "conte",
+        "engenharia",
+        "workspace",
+        "geral",
+        "default",
+        "sistema",
+        "repositorio",
+        "repositório",
+        "repo",
+        "github",
+        "local",
+        "sobre",
+        "esse",
+        "este",
+        "essa",
+        "esta",
+        "the",
+        "and",
+        "for",
+        "check",
+        "code",
+        "lines",
+        "files",
+        "project",
+    }
+)
+
+BROWSER_KEYWORDS = (
+    "navegador",
+    "browser",
+    "abrir site",
+    "abra o site",
+    "abrir o site",
+    "acessar",
+    "acesse",
+    "pesquise no google",
+    "pesquisar no google",
+    "buscar no google",
+    "google.com",
+    "http://",
+    "https://",
+)
+
+VISIBLE_BROWSER_KEYWORDS = (
+    "abrir no navegador",
+    "abra no navegador",
+    "abra o site",
+    "abrir o site",
+    "open in browser",
+    "modo visivel",
+    "modo visível",
+    "visivelmente",
+    "abrir aba",
+)
+
+AUDIT_KEYWORDS = (
+    "audit",
+    "auditoria",
+    "seguranca",
+    "segurança",
+    "vulnerabilidade",
+    "vulnerabilidades",
+    "cheat",
+    "trapaca",
+    "trapaça",
+    "exploit",
+    "hack",
+    "falha",
+    "falhas",
+    "risco",
+    "riscos",
+    "hardcoded",
+    "secret",
+    "xss",
+    "injection",
+)
+
+COUNT_KEYWORDS = (
+    "linha",
+    "linhas",
+    "loc",
+    "contar",
+    "conte",
+    "quantas",
+    "quantos",
+    "arquivos",
+    "arquivo",
+    "tamanho",
+)
+
+ENGINEERING_KEYWORDS = AUDIT_KEYWORDS + COUNT_KEYWORDS + ("codigo", "código", "projeto", "repo", "repositório")
+
+
+@dataclass(frozen=True)
+class AuditPattern:
+    """Regex pattern for static security and cheat-surface scanning."""
+
+    category: str
+    severity: str
+    regex: re.Pattern[str]
+    description: str
+
+
+AUDIT_PATTERNS: Tuple[AuditPattern, ...] = (
+    AuditPattern(
+        category="Client-Side State / Cheat Trust",
+        severity="HIGH",
+        regex=re.compile(
+            r"\b(?:localStorage|sessionStorage)\.(?:setItem|getItem)\s*\([^)]*"
+            r"(?:score|coin|coins|gold|gem|gems|money|balance|cash|hp|health|level|xp|ammo|admin|role|token|unlock)",
+            re.IGNORECASE,
+        ),
+        description="Tamperable browser storage used for game/economy/auth state",
+    ),
+    AuditPattern(
+        category="XSS / Code Injection",
+        severity="HIGH",
+        regex=re.compile(
+            r"(?:\beval\s*\(|new\s+Function\s*\(|\.(?:innerHTML|outerHTML)\s*=|document\.write\s*\(|dangerouslySetInnerHTML)",
+            re.IGNORECASE,
+        ),
+        description="Dynamic code evaluation or unescaped DOM HTML injection",
+    ),
+    AuditPattern(
+        category="Command Injection",
+        severity="HIGH",
+        regex=re.compile(r"(?:subprocess\.\w+\([^)]*shell\s*=\s*True|\bos\.system\s*\()", re.IGNORECASE),
+        description="Shell execution with shell=True or os.system",
+    ),
+    AuditPattern(
+        category="Hardcoded Secret",
+        severity="CRITICAL",
+        regex=re.compile(
+            r"(?:(?:api_?key|secret_?key|password|passwd|auth_?token|private_?key|jwt_?secret)\s*[:=]\s*['\"][^'\"]{8,}['\"]"
+            r"|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{35}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)",
+            re.IGNORECASE,
+        ),
+        description="Potential hardcoded credential, token, or private key",
+    ),
+    AuditPattern(
+        category="Unsafe Deserialization / SQLi",
+        severity="HIGH",
+        regex=re.compile(
+            r"(?:pickle\.loads\s*\(|yaml\.load\s*\([^)]*\)|f['\"](?:SELECT|INSERT|UPDATE|DELETE)\b[^'\"]*\{)",
+            re.IGNORECASE,
+        ),
+        description="Unsafe deserialization or f-string SQL interpolation",
+    ),
+    AuditPattern(
+        category="Permissive CORS / Debug / TLS",
+        severity="MEDIUM",
+        regex=re.compile(
+            r"(?:Access-Control-Allow-Origin['\"]?\s*[:,]\s*['\"]\*['\"]|app\.run\([^)]*debug\s*=\s*True|verify\s*=\s*False)",
+            re.IGNORECASE,
+        ),
+        description="Wildcard CORS, Flask debug=True, or disabled TLS verification",
+    ),
+)
+
+
+# ==============================================================================
+# Helper Functions
+# ==============================================================================
+
+
+def _normalize_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _extract_url(prompt: str) -> Optional[str]:
+    """Extract an explicit URL or domain from the prompt."""
+    m = re.search(r"https?://[^\s<>\"'\)\]]+", prompt, re.IGNORECASE)
+    if m:
+        return m.group(0).rstrip(".,;:")
+
+    domain_match = re.search(
+        r"\b((?:localhost|127\.0\.0\.1)(?::\d{2,5})?(?:/[^\s]*)?|(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|br|app|gov|edu)(?:/[^\s]*)?)\b",
+        prompt,
+        re.IGNORECASE,
+    )
+    if domain_match:
+        raw = domain_match.group(1).rstrip(".,;:")
+        scheme = "http" if raw.lower().startswith(("localhost", "127.0.0.1")) else "https"
+        return f"{scheme}://{raw}"
+    return None
+
+
+def _build_search_url(prompt: str) -> str:
+    """Convert a natural-language search prompt into a Google search URL."""
+    cleaned = re.sub(
+        r"^(?:por favor\s+)?(?:pesquise|pesquisar|busque|buscar|procure|procurar|abra|abrir|acesse|acessar|navegue|navegar)\s+(?:no\s+google\s+)?(?:sobre\s+|por\s+)?",
+        "",
+        prompt.strip(),
+        flags=re.IGNORECASE,
+    ).strip()
+    query = cleaned or prompt.strip()
+    return f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}"
+
+
+def _extract_project_candidates(prompt: str, project_id: str) -> List[str]:
+    """Extract normalized candidate project names ordered by specificity."""
+    candidates: List[str] = []
+    if project_id:
+        norm_proj = _normalize_name(project_id)
+        if norm_proj and norm_proj not in {"engenharia", "workspace", "geral", "default", "navegacao", "browser"}:
+            candidates.append(norm_proj)
+
+    # Extract quoted names first
+    for q in re.findall(r"['\"]([a-zA-Z0-9_.\- ]{2,40})['\"]", prompt):
+        nq = _normalize_name(q)
+        if nq and nq not in STOP_TOKENS and nq not in candidates:
+            candidates.append(nq)
+
+    # Extract identifier tokens
+    for tok in re.findall(r"[a-zA-Z0-9_-]{3,}", prompt):
+        nt = _normalize_name(tok)
+        if nt and tok.lower() not in STOP_TOKENS and nt not in STOP_TOKENS and nt not in candidates:
+            candidates.append(nt)
+
+    return candidates
+
+
+def _candidate_search_roots(repo_root: Path) -> List[Path]:
+    """Return deduplicated existing local roots to search for projects."""
+    raw_roots = [
+        repo_root,
+        Path.home(),
+        Path.home() / "Desktop",
+        Path.home() / "Documents",
+    ]
+    roots: List[Path] = []
+    seen: set[str] = set()
+    for r in raw_roots:
+        try:
+            resolved = r.resolve()
+        except OSError:
+            resolved = r
+        key = str(resolved).lower()
+        if key not in seen and resolved.exists() and resolved.is_dir():
+            seen.add(key)
+            roots.append(resolved)
+    return roots
+
+
+def _find_local_project(candidates: Sequence[str], roots: Sequence[Path]) -> Optional[Path]:
+    """Find a local project directory matching any normalized candidate."""
+    if not candidates:
+        return None
+
+    # Check if any root itself matches (e.g. repo_root is agentic-os)
+    for root in roots:
+        if _normalize_name(root.name) in candidates:
+            return root
+
+    # Check direct subdirectories (depth 1) across roots
+    for root in roots:
+        try:
+            entries = sorted(root.iterdir(), key=lambda p: p.name.lower())
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.is_dir() and not entry.name.startswith("."):
+                if _normalize_name(entry.name) in candidates:
+                    return entry
+
+    # Partial/substring match on direct subdirectories as fallback (min 4 chars)
+    long_candidates = [c for c in candidates if len(c) >= 4]
+    if long_candidates:
+        for root in roots:
+            try:
+                entries = sorted(root.iterdir(), key=lambda p: p.name.lower())
+            except OSError:
+                continue
+            for entry in entries:
+                if entry.is_dir() and not entry.name.startswith("."):
+                    norm = _normalize_name(entry.name)
+                    if any(c in norm or norm in c for c in long_candidates):
+                        return entry
+    return None
+
+
+def _check_github_cli(candidates: Sequence[str]) -> Optional[str]:
+    """Read-only check via `gh repo list` if gh CLI is installed and authenticated."""
+    gh_bin = shutil.which("gh")
+    if not gh_bin or not candidates:
+        return None
+    try:
+        proc = subprocess.run(
+            [gh_bin, "repo", "list", "--limit", "100", "--json", "name,nameWithOwner,url,isPrivate"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return None
+        import json
+
+        repos = json.loads(proc.stdout)
+        for repo in repos:
+            rname = _normalize_name(str(repo.get("name") or ""))
+            if rname and (rname in candidates or any(c in rname for c in candidates if len(c) >= 4)):
+                nwo = repo.get("nameWithOwner", "")
+                url = repo.get("url", "")
+                vis = "privado" if repo.get("isPrivate") else "público"
+                return (
+                    f"Encontrado no GitHub ({vis}): `{nwo}` ({url}).\n"
+                    f"Para clonar localmente: `gh repo clone {nwo}`"
+                )
+    except Exception as exc:
+        logger.debug("gh repo list check failed: %s", exc)
+    return None
+
+
+def _iter_source_files(project_dir: Path) -> Iterable[Path]:
+    """Yield source code files under project_dir, skipping build/vendor/doc dirs."""
+    for root, dirs, fnames in os.walk(project_dir):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for fn in fnames:
+            p = Path(root) / fn
+            if p.suffix.lower() in SOURCE_EXTENSIONS:
+                yield p
+
+
+def _count_project_lines(project_dir: Path) -> str:
+    """Count real source files and lines in project_dir."""
+    total_files = 0
+    total_lines = 0
+    non_empty_lines = 0
+    by_ext: dict[str, Tuple[int, int]] = {}
+
+    for src in _iter_source_files(project_dir):
+        try:
+            with src.open("r", encoding="utf-8", errors="ignore") as fh:
+                lines = fh.readlines()
+        except OSError:
+            continue
+        f_lines = len(lines)
+        f_non_empty = sum(1 for ln in lines if ln.strip())
+        total_files += 1
+        total_lines += f_lines
+        non_empty_lines += f_non_empty
+        ext = src.suffix.lower()
+        prev_f, prev_l = by_ext.get(ext, (0, 0))
+        by_ext[ext] = (prev_f + 1, prev_l + f_lines)
+
+    top_exts = sorted(by_ext.items(), key=lambda kv: kv[1][1], reverse=True)[:5]
+    ext_summary = ", ".join(f"{ext}: {cnt} arq ({lns} linhas)" for ext, (cnt, lns) in top_exts)
+    lines_out = [
+        f"Projeto localizado: {project_dir}",
+        f"Arquivos de código-fonte: {total_files}",
+        f"Total de linhas: {total_lines} ({non_empty_lines} não vazias)",
+    ]
+    if ext_summary:
+        lines_out.append(f"Principais linguagens: {ext_summary}")
+    return "\n".join(lines_out)
+
+
+def _mask_finding_snippet(line: str, max_len: int = 90) -> str:
+    """Truncate and mask sensitive literals in audit snippets."""
+    masked = re.sub(
+        r"(['\"])([A-Za-z0-9_\-+/=]{10,})(['\"])",
+        lambda m: f"{m.group(1)}{m.group(2)[:4]}***{m.group(3)}",
+        line.strip(),
+    )
+    return masked[:max_len] + ("..." if len(masked) > max_len else "")
+
+
+def _audit_project_security(project_dir: Path, max_findings: int = 25) -> str:
+    """Scan source files for security, cheat-surface, and secret patterns."""
+    scanned_files = 0
+    findings: List[str] = []
+
+    for src in _iter_source_files(project_dir):
+        scanned_files += 1
+        try:
+            rel = src.relative_to(project_dir)
+        except ValueError:
+            rel = src
+        try:
+            with src.open("r", encoding="utf-8", errors="ignore") as fh:
+                for lineno, line in enumerate(fh, start=1):
+                    for pat in AUDIT_PATTERNS:
+                        if pat.regex.search(line):
+                            snippet = _mask_finding_snippet(line)
+                            findings.append(
+                                f"- [{pat.severity}] {rel}:{lineno} ({pat.category}): `{snippet}`"
+                            )
+                            break
+                    if len(findings) >= max_findings:
+                        break
+        except OSError:
+            continue
+        if len(findings) >= max_findings:
+            break
+
+    header = f"Auditoria estática em {project_dir} ({scanned_files} arquivos-fonte analisados):"
+    if not findings:
+        return f"{header}\nNenhum padrão de vulnerabilidade, segredo hardcoded ou estado manipulável detectado."
+    return header + "\n" + "\n".join(findings)
+
+
+# ==============================================================================
+# Domain Executors
+# ==============================================================================
+
+
+def _execute_browser_task(prompt: str, vault_dir: Path) -> str:
+    """Execute browser navigation or visible launch using LocalBrowserAgent."""
+    try:
+        from agentos_core.browser.local_browser import LocalBrowserAgent
+    except ImportError as exc:
+        return f"Erro: módulo LocalBrowserAgent indisponível ({exc})."
+
+    url = _extract_url(prompt) or _build_search_url(prompt)
+    low = prompt.lower()
+    wants_visible = any(kw in low for kw in VISIBLE_BROWSER_KEYWORDS)
+    wants_extract = any(
+        k in low for k in ("título", "titulo", "title", "resumo", "extrair", "conteúdo", "conteudo", "ler", "diga")
+    )
+
+    runs_dir = vault_dir / "04-Machine" / "runs"
+    agent = LocalBrowserAgent(runs_dir=runs_dir)
+
+    if wants_visible and hasattr(agent, "open_in_user_browser"):
+        vis_res = agent.open_in_user_browser(url)
+        vis_ok = getattr(vis_res, "ok", True)
+        if not vis_ok:
+            return vis_res.format_summary() if hasattr(vis_res, "format_summary") else f"Falha ao abrir {url}."
+        if not wants_extract:
+            return vis_res.format_summary() if hasattr(vis_res, "format_summary") else f"Navegador aberto em {url}."
+
+    result = agent.navigate_and_extract(url, query=prompt)
+    if hasattr(result, "format_summary"):
+        return result.format_summary()
+
+    # Fallback for dict-like mocks
+    if isinstance(result, dict):
+        if not result.get("ok", result.get("success", False)):
+            return f"Falha na navegação para {url}: {result.get('error') or result.get('blocked_reason') or 'erro'}"
+        return f"Title: {result.get('title', '')}\nURL: {result.get('final_url', url)}\nSummary: {result.get('summary', '')}"
+    return str(result)
+
+
+def _execute_engineering_task(prompt: str, project_id: str, repo_root: Path) -> str:
+    """Locate project locally (or on GitHub) and run line count / security audit."""
+    roots = _candidate_search_roots(repo_root)
+    candidates = _extract_project_candidates(prompt, project_id)
+    project_dir = _find_local_project(candidates, roots)
+
+    if project_dir is None:
+        searched = ", ".join(str(r) for r in roots)
+        gh_msg = _check_github_cli(candidates)
+        base_msg = (
+            f"Projeto não encontrado localmente (candidatos: {', '.join(candidates) or 'nenhum'}). "
+            f"Diretórios verificados: {searched}."
+        )
+        if gh_msg:
+            return f"{base_msg}\n{gh_msg}"
+        return base_msg
+
+    low = prompt.lower()
+    wants_audit = any(kw in low for kw in AUDIT_KEYWORDS)
+    wants_count = any(kw in low for kw in COUNT_KEYWORDS)
+
+    sections: List[str] = []
+    if wants_count or not wants_audit:
+        sections.append(_count_project_lines(project_dir))
+    if wants_audit:
+        sections.append(_audit_project_security(project_dir))
+
+    return "\n\n".join(sections)
+
+
+def _check_docker_containers() -> Optional[str]:
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        return "Docker CLI: não instalado."
+    try:
+        proc = subprocess.run(
+            [docker_bin, "ps", "--format", "{{.Names}} ({{.Status}})"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or "").strip() or "daemon indisponível"
+            return f"Docker: erro ao consultar containers ({err})."
+        lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+        if not lines:
+            return "Docker: nenhum container em execução."
+        return "Docker containers ativos: " + ", ".join(lines[:10])
+    except Exception as exc:
+        return f"Docker: falha na verificação ({exc})."
+
+
+def _check_waha_status() -> str:
+    waha_url = os.environ.get("WAHA_BASE_URL", "http://localhost:3000").rstrip("/")
+    try:
+        req = urllib.request.Request(f"{waha_url}/api/sessions", method="GET")
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            return f"WAHA ({waha_url}): HTTP {resp.status} acessível."
+    except Exception as exc:
+        return f"WAHA ({waha_url}): inacessível ({exc})."
+
+
+def _list_directory_summary(target: Path, limit: int = 20) -> str:
+    if not target.exists():
+        return f"Diretório não encontrado: {target}"
+    try:
+        entries = sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+    except OSError as exc:
+        return f"Erro ao listar {target}: {exc}"
+    items = [f"{'[DIR] ' if e.is_dir() else ''}{e.name}" for e in entries[:limit]]
+    suffix = f" (+{len(entries) - limit} itens)" if len(entries) > limit else ""
+    return f"Conteúdo de {target} ({len(entries)} itens): " + (", ".join(items) if items else "(vazio)") + suffix
+
+
+def _execute_general_task(
+    prompt: str,
+    department: str,
+    agent_id: str,
+    project_id: str,
+    repo_root: Path,
+    vault_dir: Path,
+) -> str:
+    """Perform real local system, device, Docker, WAHA, or workspace inspections."""
+    low = prompt.lower()
+    report_lines: List[str] = []
+
+    # Directory listing requests (Desktop, Documents, Vault, Workspace)
+    if "desktop" in low or "área de trabalho" in low or "area de trabalho" in low:
+        report_lines.append(_list_directory_summary(Path.home() / "Desktop"))
+    if "documents" in low or "documentos" in low:
+        report_lines.append(_list_directory_summary(Path.home() / "Documents"))
+    if "vault" in low or department == "operacoes_conteudo":
+        inbox = vault_dir / "01-Inbox"
+        if inbox.exists():
+            report_lines.append(_list_directory_summary(inbox))
+        elif vault_dir.exists():
+            report_lines.append(_list_directory_summary(vault_dir))
+
+    # WAHA / Reception checks
+    if department == "recepcao_waha" or "waha" in low or "whatsapp" in low:
+        report_lines.append(_check_waha_status())
+
+    # Docker / Device / OS checks
+    if department == "automacao_dispositivos" or any(
+        k in low for k in ("docker", "disco", "disk", "espaco", "espaço", "sistema", "os", "maquina", "máquina", "status", "pc")
+    ):
+        usage = shutil.disk_usage(repo_root if repo_root.exists() else Path.home())
+        free_gb = usage.free / (1024 ** 3)
+        total_gb = usage.total / (1024 ** 3)
+        report_lines.append(
+            f"Sistema: {platform.system()} {platform.release()} ({platform.machine()}) | "
+            f"CPUs: {os.cpu_count() or 'N/A'} | Disco: {free_gb:.1f} GB livres de {total_gb:.1f} GB"
+        )
+        if "docker" in low or department == "automacao_dispositivos":
+            docker_info = _check_docker_containers()
+            if docker_info:
+                report_lines.append(docker_info)
+
+    # Git workspace status if repo_root is a git repo or nothing else matched yet
+    if not report_lines or any(k in low for k in ("git", "status", "workspace", "repositório", "repositorio")):
+        if (repo_root / ".git").exists() and shutil.which("git"):
+            try:
+                proc = subprocess.run(
+                    ["git", "-C", str(repo_root), "status", "--short", "--branch"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                )
+                if proc.returncode == 0 and proc.stdout.strip():
+                    lines = proc.stdout.strip().splitlines()[:12]
+                    report_lines.append(f"Git ({repo_root.name}): " + " | ".join(lines))
+            except Exception:
+                pass
+
+    if not report_lines:
+        usage = shutil.disk_usage(repo_root if repo_root.exists() else Path.home())
+        free_gb = usage.free / (1024 ** 3)
+        report_lines.append(
+            f"Verificação local ({department}/{agent_id}, projeto={project_id}): "
+            f"OS={platform.system()} {platform.release()}, Python={platform.python_version()}, "
+            f"Workspace={repo_root} ({'existe' if repo_root.exists() else 'ausente'}), "
+            f"Disco livre={free_gb:.1f} GB."
+        )
+
+    return "\n".join(report_lines)
+
+
+# ==============================================================================
+# Public Entrypoint
+# ==============================================================================
+
+
+def execute_autonomous_task(
+    prompt: str,
+    department: str,
+    agent_id: str,
+    project_id: str,
+    repo_root: Path,
+    vault_dir: Path,
+) -> str:
+    """Execute a real local task based on department and prompt intent.
+
+    Never returns a fake stub echo.
+    """
+    prompt_clean = (prompt or "").strip()
+    dept = (department or "diretoria_alfred").strip().lower()
+    low = prompt_clean.lower()
+
+    has_url = _extract_url(prompt_clean) is not None
+    is_browser = dept == "navegacao_browser" or has_url or any(kw in low for kw in BROWSER_KEYWORDS)
+    is_engineering = dept == "engenharia_projetos" or any(kw in low for kw in ENGINEERING_KEYWORDS)
+
+    if is_browser:
+        return _execute_browser_task(prompt_clean, vault_dir)
+    if is_engineering:
+        return _execute_engineering_task(prompt_clean, project_id, repo_root)
+    return _execute_general_task(prompt_clean, dept, agent_id, project_id, repo_root, vault_dir)

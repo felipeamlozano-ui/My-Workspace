@@ -108,9 +108,12 @@ class TestVibecraftState(unittest.TestCase):
         self.assertIn("command_history", state)
 
         self.assertEqual(state["building"]["total_floors"], 3)
-        self.assertEqual(state["building"]["total_departments"], 9)
-        self.assertEqual(state["building"]["total_agents"], 56)
-        self.assertEqual(state["agents_summary"]["total"], 56)
+        self.assertEqual(state["building"]["total_departments"], 10)
+        self.assertEqual(state["building"]["total_agents"], 60)
+        self.assertEqual(state["agents_summary"]["total"], 60)
+        self.assertIn("navegacao_browser", state["departments"])
+        self.assertEqual(state["departments"]["navegacao_browser"]["floor"], "terreo")
+        self.assertEqual(state["departments"]["navegacao_browser"]["agent_count"], 4)
 
         for s_id in CANONICAL_STATION_IDS:
             self.assertIn(s_id, state["stations"])
@@ -345,6 +348,128 @@ class TestVibecraftState(unittest.TestCase):
         })
         self.assertFalse(ext_res["handled"])
         self.assertEqual(ext_res["reason"], "external_chat_ignored")
+
+    def test_autonomous_browser_execution_whatsapp_completion(self):
+        """Approved browser task runs execute_autonomous_task and sends real extracted output to owner WhatsApp."""
+        from agentos_core.browser.local_browser import BrowserResult
+
+        sent_messages: list[tuple[str, str]] = []
+        self.server_state.owner_whatsapp_jid = "553588242754@c.us"
+        self.server_state.waha_adapter.send_message = (
+            lambda chat_id, text, session_name=None: sent_messages.append((chat_id, text)) or True
+        )
+
+        mock_browser_res = BrowserResult(
+            ok=True,
+            url="https://example.com",
+            final_url="https://example.com/",
+            title="Example Domain",
+            summary="This domain is for use in illustrative examples in documents.",
+            browser_used="chrome.exe",
+        )
+
+        with patch(
+            "agentos_core.browser.local_browser.LocalBrowserAgent.navigate_and_extract",
+            return_value=mock_browser_res,
+        ):
+            cmd_res = self.server_state.handle_waha_webhook({
+                "event": "message.any",
+                "payload": {
+                    "id": "msg_browser_1",
+                    "from": "553588242754@c.us",
+                    "to": "553588242754@c.us",
+                    "fromMe": True,
+                    "source": "app",
+                    "body": "Abra o site https://example.com e me diga o título",
+                },
+            })
+            self.assertTrue(cmd_res["handled"])
+            self.assertEqual(cmd_res["department"], "navegacao_browser")
+            short_code = cmd_res["short_code"]
+
+            appr_res = self.server_state.handle_waha_webhook({
+                "event": "message.any",
+                "payload": {
+                    "id": "msg_browser_2",
+                    "from": "553588242754@c.us",
+                    "to": "553588242754@c.us",
+                    "fromMe": True,
+                    "source": "app",
+                    "body": f"APPROVE {short_code}",
+                },
+            })
+            self.assertTrue(appr_res["handled"])
+            self.assertEqual(appr_res["decision"], "approved")
+
+            # Wait briefly for background autonomous executor thread to notify WhatsApp
+            for _ in range(30):
+                if any("Example Domain" in m[1] for m in sent_messages):
+                    break
+                time.sleep(0.1)
+
+        completion_msgs = [m[1] for m in sent_messages if "Example Domain" in m[1]]
+        self.assertTrue(
+            completion_msgs,
+            f"Expected real browser title in WhatsApp completion messages, got: {sent_messages}",
+        )
+
+    def test_autonomous_audit_execution_whatsapp_completion(self):
+        """Approved code audit task runs execute_autonomous_task and sends real file:line findings to WhatsApp."""
+        sent_messages: list[tuple[str, str]] = []
+        self.server_state.owner_whatsapp_jid = "553588242754@c.us"
+        self.server_state.waha_adapter.send_message = (
+            lambda chat_id, text, session_name=None: sent_messages.append((chat_id, text)) or True
+        )
+
+        # Create a local ruin_runner folder inside test_root so autonomous_executor finds it
+        ruin_dir = self.test_root / "ruin_runner"
+        ruin_dir.mkdir(parents=True, exist_ok=True)
+        (ruin_dir / "game.js").write_text(
+            "const coins = Number(localStorage.getItem('coins') || 0);\n"
+            "eval('console.log(1)');\n",
+            encoding="utf-8",
+        )
+
+        cmd_res = self.server_state.handle_waha_webhook({
+            "event": "message.any",
+            "payload": {
+                "id": "msg_audit_1",
+                "from": "553588242754@c.us",
+                "to": "553588242754@c.us",
+                "fromMe": True,
+                "source": "app",
+                "body": "Faça uma auditoria de segurança no projeto ruin_runner",
+            },
+        })
+        self.assertTrue(cmd_res["handled"])
+        self.assertEqual(cmd_res["department"], "engenharia_projetos")
+        self.assertEqual(cmd_res["project_id"], "ruinrunner")
+        short_code = cmd_res["short_code"]
+
+        appr_res = self.server_state.handle_waha_webhook({
+            "event": "message.any",
+            "payload": {
+                "id": "msg_audit_2",
+                "from": "553588242754@c.us",
+                "to": "553588242754@c.us",
+                "fromMe": True,
+                "source": "app",
+                "body": f"APPROVE {short_code}",
+            },
+        })
+        self.assertTrue(appr_res["handled"])
+        self.assertEqual(appr_res["decision"], "approved")
+
+        for _ in range(30):
+            if any("game.js" in m[1] for m in sent_messages):
+                break
+            time.sleep(0.1)
+
+        audit_msgs = [m[1] for m in sent_messages if "game.js" in m[1]]
+        self.assertTrue(
+            audit_msgs,
+            f"Expected real file:line audit findings in WhatsApp completion messages, got: {sent_messages}",
+        )
 
 
 class TestVibecraftHttpServer(unittest.TestCase):

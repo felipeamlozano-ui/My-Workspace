@@ -1016,8 +1016,8 @@
           ? dept.projectsList[i]
           : dept.projectId;
 
-      // Default initial visual state: realistic mix of working ('execucao') and idle ('repouso')
-      const initialState = (globalIdx % 3 === 0) ? "execucao" : "repouso";
+      // All agents initialize in idle ('repouso') until real tasks arrive from backend
+      const initialState = "repouso";
       const isCorridorWalker = (i === count - 1 && count >= 5);
 
       const workstation = createWorkstationMesh(agentId, dept.accentHex);
@@ -1034,17 +1034,8 @@
       }
       floorGroup.add(agentObj.group);
 
-      const initialStep =
-        initialState === "execucao"
-          ? `Processando pipeline em ${projectId}`
-          : "Estacao em repouso";
-      const initialLogs =
-        initialState === "execucao"
-          ? [
-              `[INIT] Estacao ${agentId} conectada ao ExecutionBridge.`,
-              `[EXEC] Executando task_${projectId}_live (${dept.shortName}).`,
-            ]
-          : [`[INIT] Estacao ${agentId} pronta no ${dept.floorLabel}.`];
+      const initialStep = "Estacao em repouso";
+      const initialLogs = ["[INIT] Agente em repouso aguardando comandos reais."];
 
       const agentRecord = {
         id: agentId,
@@ -1059,7 +1050,7 @@
         projectId: projectId,
         state: initialState,
         defaultState: initialState,
-        taskId: initialState === "execucao" ? `task_${projectId}_live` : null,
+        taskId: null,
         currentStep: initialStep,
         logs: initialLogs,
         planHash: null,
@@ -1506,11 +1497,7 @@
 
   function isAgentBadgeVisible(ag, activeFloorIdx, isFacade) {
     if (isFacade || ag.floorIndex !== activeFloorIdx) return false;
-    return (
-      ag.state !== "repouso" ||
-      ag.id === appState.hoveredAgentId ||
-      ag.id === appState.selectedAgentId
-    );
+    return ag.state === "execucao" || ag.state === "espera" || ag.state === "alerta";
   }
 
   function syncOverlayVisibility() {
@@ -1987,38 +1974,101 @@
       if (elWork) elWork.textContent = data.hud.execution_bridge === "active" ? "ATIVO" : String(data.hud.execution_bridge).toUpperCase();
     }
 
-    // 2. Map Stations, Departments & Pending Approvals to our 56 3D Agents
-    const stations = data.stations || {};
-    const deptsBackend = data.departments || {};
-    const pendingByProject = {};
-    const pendingByAgent = {};
+    // 2. Map real Pending Approvals, Tasks & Command History to our 3D Agents
+    const ACTIVE_STATES = { execucao: true, espera: true, alerta: true };
+    const STATE_PRIORITY = { espera: 0, alerta: 1, execucao: 2 };
+    const assignedByAgentId = {};
+
+    function findTargetAgent(item) {
+      if (item.agent_id) {
+        const direct = appState.agents.find((a) => a.id === item.agent_id);
+        if (direct) return direct;
+      }
+      const deptId = item.department;
+      const projId = item.project_id;
+      const byDept = deptId
+        ? appState.agents.filter((a) => a.deptId === deptId)
+        : [];
+      const freeDept = byDept.find((a) => !assignedByAgentId[a.id]);
+      if (freeDept) return freeDept;
+
+      const byProj = projId
+        ? appState.agents.filter((a) => a.projectId === projId)
+        : [];
+      const freeProj = byProj.find((a) => !assignedByAgentId[a.id]);
+      if (freeProj) return freeProj;
+
+      return byDept[0] || byProj[0] || null;
+    }
+
+    function assignItem(item, nextState, defaultStep) {
+      if (!ACTIVE_STATES[nextState]) return;
+      const target = findTargetAgent(item);
+      if (!target) return;
+      const existing = assignedByAgentId[target.id];
+      if (existing && (STATE_PRIORITY[existing.state] ?? 9) <= (STATE_PRIORITY[nextState] ?? 9)) {
+        return;
+      }
+      assignedByAgentId[target.id] = {
+        state: nextState,
+        taskId: item.task_id || item.id || null,
+        planHash: item.plan_hash || null,
+        challengeToken: item.challenge_token || null,
+        customPrompt: item.prompt || item.title || null,
+        currentStep: defaultStep,
+      };
+    }
+
     (data.pending_approvals || []).forEach((pa) => {
-      pendingByProject[pa.project_id] = pa;
-      if (pa.agent_id) pendingByAgent[pa.agent_id] = pa;
+      assignItem(pa, "espera", "Aguardando assinatura Ed25519 (HITL)");
     });
 
-    appState.agents.forEach((ag) => {
-      const stEntry = stations[ag.projectId];
-      const deptEntry = deptsBackend[ag.deptId];
-      const pending = pendingByAgent[ag.id] || pendingByProject[ag.projectId];
+    (data.tasks || []).forEach((t) => {
+      const visState = t.visual_state;
+      if (!ACTIVE_STATES[visState]) return;
+      const step =
+        visState === "espera"
+          ? "Aguardando assinatura Ed25519 (HITL)"
+          : visState === "alerta"
+            ? `Alerta em ${t.project_id || "tarefa"}`
+            : `Executando: ${truncateText(t.prompt || t.title || t.id, 40)}`;
+      assignItem(t, visState, step);
+    });
 
-      let nextState = ag.defaultState;
-      if (pending && (pendingByAgent[ag.id] || ag.index % 2 === 1)) {
-        nextState = "espera";
-        ag.taskId = pending.task_id;
-        ag.planHash = pending.plan_hash;
-        ag.challengeToken = pending.challenge_token;
-        if (pending.prompt) ag.customPrompt = pending.prompt;
-        ag.currentStep = "Aguardando assinatura Ed25519 (HITL)";
-      } else if (deptEntry && deptEntry.state && deptEntry.state !== "repouso" && ag.index % 2 === 0) {
-        nextState = deptEntry.state;
-        ag.currentStep = `Operando tarefa em ${ag.deptName}`;
-      } else if (stEntry && stEntry.state && stEntry.state !== "repouso") {
-        nextState = stEntry.state;
-        ag.currentStep = `Pipeline ativo em ${ag.projectId}`;
-      } else if (ag.customPrompt) {
-        nextState = "execucao";
-        ag.currentStep = `Executando: ${truncateText(ag.customPrompt, 40)}`;
+    (data.command_history || []).forEach((cmd) => {
+      const cmdState = cmd.state;
+      if (!ACTIVE_STATES[cmdState]) return;
+      const step =
+        cmdState === "espera"
+          ? "Aguardando assinatura Ed25519 (HITL)"
+          : cmdState === "alerta"
+            ? `Alerta em ${cmd.project_id || "comando"}`
+            : `Executando: ${truncateText(cmd.prompt || cmd.task_id || cmd.command_id, 40)}`;
+      assignItem(cmd, cmdState, step);
+    });
+
+    const nowMs = Date.now();
+    appState.agents.forEach((ag) => {
+      const assigned = assignedByAgentId[ag.id];
+      let nextState = "repouso";
+
+      if (assigned) {
+        nextState = assigned.state;
+        ag.taskId = assigned.taskId;
+        ag.planHash = assigned.planHash;
+        ag.challengeToken = assigned.challengeToken;
+        ag.customPrompt = assigned.customPrompt;
+        ag.currentStep = assigned.currentStep;
+        ag.localSimUntil = 0;
+      } else if (ag.localSimUntil && nowMs < ag.localSimUntil) {
+        nextState = ag.state !== "repouso" ? ag.state : "espera";
+      } else {
+        ag.taskId = null;
+        ag.planHash = null;
+        ag.challengeToken = null;
+        ag.customPrompt = null;
+        ag.currentStep = "Estacao em repouso";
+        ag.localSimUntil = 0;
       }
 
       if (ag.state !== nextState) {
@@ -2028,23 +2078,6 @@
     });
 
     renderDepartmentsSidebar();
-
-    if (data.agents_summary) {
-      const elTotal = document.getElementById("sum-total-agents");
-      const elWork = document.getElementById("sum-working-agents");
-      const elWait = document.getElementById("sum-waiting-agents");
-      if (elTotal && data.agents_summary.total) {
-        elTotal.textContent = String(data.agents_summary.total);
-      }
-      if (elWork && typeof data.agents_summary.working === "number") {
-        const localWorking = appState.agents.filter((a) => a.state === "execucao").length;
-        elWork.textContent = String(Math.max(localWorking, data.agents_summary.working));
-      }
-      if (elWait && typeof data.agents_summary.waiting_approval === "number") {
-        const localWaiting = appState.agents.filter((a) => a.state === "espera").length;
-        elWait.textContent = String(Math.max(localWaiting, data.agents_summary.waiting_approval));
-      }
-    }
   }
 
   function setAgentVisualState(ag, newState) {
@@ -2168,6 +2201,16 @@
       }
     } catch (err) {
       appendLog("warn", `[TRIGGER] Simulação ativada localmente para ${targetProject}.`);
+      const ag = appState.agents.find((a) => a.projectId === targetProject) || appState.agents[0];
+      if (ag) {
+        ag.localSimUntil = Date.now() + 30000;
+        ag.taskId = `sim_${targetProject}_${Date.now()}`;
+        ag.currentStep = "Simulação local (HITL)";
+        pushAgentLog(ag, `[TRIGGER] Simulação local ativada para ${targetProject}.`);
+        setAgentVisualState(ag, "espera");
+        renderDepartmentsSidebar();
+        openAgentInspector(ag.id);
+      }
     }
   }
 

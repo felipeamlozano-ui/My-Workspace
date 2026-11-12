@@ -151,13 +151,32 @@ def _is_help_query(norm: str) -> bool:
 # Department keyword tables
 # ---------------------------------------------------------------------------
 
-_REPO_PATTERN = _compile_word_pattern(KNOWN_REPOS)
+_REPO_PATTERN_PARTS: dict[str, str] = {
+    "agrosense": r"agro[\s_-]*sense",
+    "tupilingo": r"tupi[\s_-]*lingo",
+    "ruinrunner": r"ruin[\s_-]*runner",
+    "coffeinsight": r"coffe+[\s_-]*insight",
+    "taskosaur": r"task[\s_-]*osaur",
+    "jogoespanhol": r"jogo[\s_-]*espanhol",
+    "cargame": r"car[\s_-]*game",
+    "flappybird": r"flappy[\s_-]*bird",
+}
+
+_REPO_PATTERN = re.compile(
+    "|".join(rf"(?P<{repo}>\b{pattern}\b)" for repo, pattern in _REPO_PATTERN_PARTS.items())
+)
+
+
+def _match_repos(norm: str) -> tuple[str, ...]:
+    """Return canonical repo names matched in normalized text, preserving order."""
+    return tuple(
+        dict.fromkeys(m.lastgroup for m in _REPO_PATTERN.finditer(norm) if m.lastgroup)
+    )
 
 _OPERACOES_TERMS: tuple[str, ...] = (
     "email",
     "e-mail",
     "emails",
-    "gmail",
     "outlook",
     "foto",
     "fotos",
@@ -245,6 +264,18 @@ _DISPOSITIVOS_TERMS: tuple[str, ...] = (
     "bluetooth",
 )
 
+_SECURITY_AUDIT_TERMS: tuple[str, ...] = (
+    "auditoria",
+    "audit",
+    "vulnerabilidade",
+    "vulnerabilidades",
+    "cheat",
+    "anticheat",
+    "burlar",
+    "seguranca",
+    "analisar codigo",
+)
+
 _ENGENHARIA_TERMS: tuple[str, ...] = (
     "codigo",
     "code",
@@ -288,9 +319,45 @@ _ENGENHARIA_TERMS: tuple[str, ...] = (
     "endpoint",
     "webhook",
     "vibecraft",
+    "auditoria",
+    "audit",
+    "vulnerabilidade",
+    "vulnerabilidades",
+    "cheat",
+    "anticheat",
+    "burlar",
+    "seguranca",
+    "analisar codigo",
 )
 
+_SECURITY_AUDIT_PATTERN = _compile_word_pattern(_SECURITY_AUDIT_TERMS)
+
+_BROWSER_TERMS: tuple[str, ...] = (
+    "navegar",
+    "navegador",
+    "browser",
+    "chrome",
+    "edge",
+    "firefox",
+    "site",
+    "sites",
+    "abrir site",
+    "acessar",
+    "pesquisar no google",
+    "youtube",
+    "google fotos",
+    "gmail",
+    "url",
+)
+
+
+def _compile_browser_pattern(terms: tuple[str, ...]) -> re.Pattern[str]:
+    escaped = [re.escape(t) for t in sorted(terms, key=len, reverse=True)]
+    return re.compile(r"\bhttps?://|\b(?:" + "|".join(escaped) + r")\b")
+
+
 _DEPARTMENT_SPECS: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
+    ("navegacao_browser", "agent_browser_01", "browser", _compile_browser_pattern(_BROWSER_TERMS)),
     ("operacoes_conteudo", "agent_ops_01", "workspace", _compile_word_pattern(_OPERACOES_TERMS)),
     ("recepcao_waha", "agent_whatsapp_01", "comunicacao", _compile_word_pattern(_RECEPCAO_WAHA_TERMS)),
     ("automacao_dispositivos", "agent_iot_01", "dispositivos", _compile_word_pattern(_DISPOSITIVOS_TERMS)),
@@ -322,7 +389,7 @@ def classify_and_route(text: str) -> RouteDecision:
             reason="Detected help/commands query.",
         )
 
-    matched_repos = tuple(dict.fromkeys(_REPO_PATTERN.findall(norm)))
+    matched_repos = _match_repos(norm)
 
     best_dept = "diretoria_alfred"
     best_agent = "agent_alfred_01"
@@ -335,10 +402,14 @@ def classify_and_route(text: str) -> RouteDecision:
         score = len(hits)
         project_id = default_project
 
-        if dept == "engenharia_projetos" and matched_repos:
-            score += len(matched_repos) * 2
-            hits = list(dict.fromkeys([*matched_repos, *hits]))
-            project_id = matched_repos[0]
+        if dept == "engenharia_projetos":
+            security_hits = set(_SECURITY_AUDIT_PATTERN.findall(norm))
+            if security_hits:
+                score += len(security_hits)
+            if matched_repos:
+                score += len(matched_repos) * 2
+                hits = list(dict.fromkeys([*matched_repos, *hits]))
+                project_id = matched_repos[0]
 
         if score > best_score:
             best_score = score
